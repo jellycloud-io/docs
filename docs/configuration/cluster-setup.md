@@ -10,7 +10,7 @@ Connecting a cluster installs the JellyCloud Operator, which bridges your Kubern
 
 **On this page:**
 - [Connect your cluster](#connect-your-cluster)
-- [Deployment methods](#deployment-methods)
+- [Deployment methods](#deployment-methods): [Tolerations](#tolerations)
 - [Access modes](#access-modes): [Seamless](#seamless-mode-default) · [Selective](#selective-rbac)
 - [Cluster-wide defaults (ClusterConfig)](#cluster-wide-defaults-clusterconfig)
 - [Private registry](#private-registry)
@@ -73,6 +73,21 @@ This is the recommended approach for most teams.
 If your organization manages cluster tooling through GitOps, ArgoCD, or internal CI pipelines, you can deploy JellyCloud components manually using the individual Helm chart links exposed in the Console under **Settings**. This lets you version-control the deployment, apply your own values overrides, and integrate JellyCloud into your existing release process.
 
 Both methods support all access modes described below.
+
+### Tolerations
+
+If every node in your cluster has a taint, the Operator pods need matching tolerations to start. Add them under `common.tolerations` in a Helm values file. The Supervisor applies them to every JellyCloud component it installs.
+
+```yaml title="values.yaml"
+common:
+  tolerations:
+    - key: dedicated
+      operator: Equal
+      value: platform
+      effect: NoSchedule
+```
+
+Pass the file to the Helm command from the Console with `-f values.yaml`.
 
 ## Access modes
 
@@ -151,9 +166,16 @@ spec:
     priority: first
     autoscaler: allowed
     volumeSharedStorage: preferred
+  nodeSelector:
+    ignoredLabels:
+      - node.kubernetes.io/instance-type
+      - topology.kubernetes.io/zone
+      - karpenter.sh/**
   network:
     privateHostDetection: true
 ```
+
+The default `nodeSelector.ignoredLabels` list lets workloads that select nodes by instance type, zone, or Karpenter labels still run on JellyCloud nodes. See [Ignored labels](/configuration/workload-policies#ignored-labels).
 
 All fields are described in the [settings reference](/configuration/workload-policies#settings-reference).
 
@@ -228,27 +250,19 @@ After step 4, JellyCloud nodes will use the bound GCP service account to authent
 
 ### AKS (Azure Kubernetes Service)
 
-When your AKS cluster uses multiple managed identities, JellyCloud needs to know which identity to use. You can set a cluster-wide default in the `ClusterConfig`, and override it for a namespace or a workload with an annotation.
+JellyCloud nodes use the AKS kubelet managed identity to authenticate to Azure, for example to pull images from Azure Container Registry. When the Operator is installed, it reads the identity's client ID from the `kubernetes.azure.com/kubelet-identity-client-id` label on your AKS nodes and saves it as `credentials.azure.clientID` in the `ClusterConfig`. No setup is needed.
 
-:::note
-This configuration is only required if your cluster is configured with multiple managed identities. Single-identity clusters work without any additional setup.
-:::
-
-**Step 1: Find the Client ID of the relevant Managed Identity**
-
-Locate the Client ID of the managed identity associated with your AKS node pool or workload identity configuration.
-
-:::warning Do not use `az identity list` output directly
-Running `az identity list -g <resource-group> -o table` returns managed identity resource IDs, not the AKS workload identity Client ID. Use the Client ID shown in the Azure Portal or your AKS identity configuration.
-:::
-
-**Step 2: Set the Client ID**
-
-For the whole cluster, set `credentials.azure.clientID` in the `ClusterConfig`:
+To use a different managed identity for the whole cluster, set its client ID in the `ClusterConfig`:
 
 ```bash
 kubectl patch clusterconfig.controller.jellycloud.io cluster-config --type merge \
   --patch '{"spec": {"credentials": {"azure": {"clientID": "<client-id>"}}}}'
+```
+
+To find the kubelet identity's client ID yourself, run:
+
+```bash
+az aks show -g <resource-group> -n <cluster-name> --query identityProfile.kubeletidentity.clientId -o tsv
 ```
 
 To use a different identity for a namespace or a workload, add the `azure.credentials.jellycloud.io/client-id` annotation. JellyCloud uses the pod's annotation first, then the namespace's annotation, then the `ClusterConfig` value.

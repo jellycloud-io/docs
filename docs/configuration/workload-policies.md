@@ -170,14 +170,40 @@ The following fields are available under `spec.scheduling`, `spec.nodeSelector`,
 | `nodeSelector.nodePools` | List of Node Pool names | Run only on JellyCloud nodes from these Node Pools. |
 | `nodeSelector.nodePoolIDs` | List of Node Pool IDs | Same as `nodePools`, but by Node Pool ID. |
 | `nodeSelector.nodes` | List of node names | Run only on these JellyCloud nodes. |
+| `nodeSelector.ignoredLabels` | List of label patterns | Labels in the pod's `nodeSelector` that JellyCloud ignores when placing it on JellyCloud nodes. See [Ignored labels](#ignored-labels). |
 | `network.privateHostDetection` | `true` (default) \| `false` | Detects private hosts referenced in the pod definition. |
 | `network.customPrivateHosts` | List of host names | Additional private hosts to add to the detected ones. |
 | `environment.fieldSources` | Map of downward API field path to `local` (default) \| `remote` | Where the value of a downward API field in the pod's environment comes from. See [Environment variables](#environment-variables). |
 | `environment.additionalEnvs` | List of environment variables | Variables added to every container of the pod. A variable the container already defines is not overwritten. |
 
 :::note
-The `nodeSelector` fields accept several values, both in a `ClusterConfig` or `WorkloadConfig` and in the equivalent [annotations](#annotations). Each value must be a valid Kubernetes label value: up to 63 letters, digits, `-`, `_`, or `.`, starting and ending with a letter or digit. A `WorkloadConfig` with an invalid value is rejected.
+The `nodeSelector` fields accept several values, both in a `ClusterConfig` or `WorkloadConfig` and in the equivalent [annotations](#annotations). Each value must be a valid Kubernetes label value: up to 63 letters, digits, `-`, `_`, or `.`, starting and ending with a letter or digit. A `WorkloadConfig` with an invalid value is rejected. `ignoredLabels` values are patterns instead, described below.
 :::
+
+### Ignored labels
+
+Workloads often select nodes by labels that JellyCloud nodes do not have, such as an instance type, a zone, or a Karpenter label. `nodeSelector.ignoredLabels` lists the label keys JellyCloud ignores in a pod's `nodeSelector` when it places the pod on JellyCloud nodes, so the pod can still run there.
+
+Each value is a label key or a pattern, where `*` matches any characters except `/`. For example, `node.kubernetes.io/instance-type` matches one label, and `karpenter.sh/**` matches every label with the `karpenter.sh/` prefix. Invalid patterns are skipped.
+
+The `ClusterConfig` ignores these labels by default:
+
+- `node.kubernetes.io/instance-type`
+- `topology.kubernetes.io/zone`
+- `karpenter.sh/**`
+
+Lists from the `ClusterConfig` and from matching `WorkloadConfig` resources are combined. A `WorkloadConfig` adds labels to the list:
+
+```yaml
+apiVersion: controller.jellycloud.io/v1alpha1
+kind: WorkloadConfig
+metadata:
+  name: ignore-pool-label
+  namespace: analytics
+spec:
+  nodeSelector:
+    ignoredLabels: [ "cloud.google.com/gke-nodepool" ]
+```
 
 ### Environment variables
 
@@ -231,6 +257,7 @@ Set these on a namespace, a workload, or a pod template. Separate several values
 | `node-selector.jellycloud.io/node-pools` | `nodeSelector.nodePools` | Node Pool names |
 | `node-selector.jellycloud.io/node-pool-ids` | `nodeSelector.nodePoolIDs` | Node Pool IDs |
 | `node-selector.jellycloud.io/nodes` | `nodeSelector.nodes` | Node names |
+| `node-selector.jellycloud.io/ignored-labels` | `nodeSelector.ignoredLabels` | Label keys or patterns |
 
 For example, to target two providers and a region for every workload in a namespace:
 

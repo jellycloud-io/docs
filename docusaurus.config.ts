@@ -94,6 +94,7 @@ const config: Config = {
           {from: '/deployment-options', to: '/configuration'},
           {from: '/deployment-options/cluster-deployment', to: '/configuration/cluster-setup'},
           {from: '/policies', to: '/configuration/workload-policies'},
+          {from: '/core-concepts/proxy-pod', to: '/core-concepts/network-proxy'},
         ],
       },
     ],

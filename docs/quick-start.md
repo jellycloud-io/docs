@@ -62,10 +62,8 @@ To create a Node Pool:
 1. Connect the cloud provider you want to provision into on the [Cloud Providers]({{CONSOLE_URL}}/cloud-providers) page, if you have not already.
 2. Click **Add** in the top-right corner and select **Add NodePool**.
 3. Give it a name (e.g. `h100-eu-sovereign`). The name must be unique across your node pools.
-4. Under **Cloud setup**, select the cloud provider. If the provider asks for one, select the subscription (Azure), compartment (Oracle), or project (GCP, Nebius, and Crusoe). Then select one or more regions and zones, in priority order.
-5. Under **Resources**, choose the workload type: **GPU** for GPU-accelerated workloads, or **General Compute** for CPU-based workloads. Then select the machine configuration:
-   - **General Compute:** choose a machine family, then select the specific machine size.
-   - **GPU:** choose the GPU model, then select the instance with the number of GPU slots you need.
+4. Under **Cloud setup**, select the cloud provider. If the provider asks for one, select the subscription (Azure), compartment (Oracle), or project (GCP, Nebius, and Crusoe).
+5. Under **Resources**, select the regions to deploy in and the machine type for your workloads, either GPU or General Compute.
 6. Under **Capacity Type**, select **On-Demand**, **Spot**, or **Spot First**.
 
 For capacity types, Advanced Settings (OS image, OS disk, labels, and taints), and managing pools, see [Node Pools](/configuration/nodes-and-node-pools#node-pools).

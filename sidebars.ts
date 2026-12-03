@@ -46,7 +46,7 @@ const sidebars: SidebarsConfig = {
       items: [
         'core-concepts/architecture',
         'core-concepts/jelly-nodes',
-        'core-concepts/proxy-pod',
+        'core-concepts/network-proxy',
         'core-concepts/persistent-volumes',
         'core-concepts/security',
       ],

@@ -8,6 +8,26 @@ sidebar_position: 3
 
 A summary of notable JellyCloud features and improvements, newest first. Follow the links for full details.
 
+## November 26, 2026
+
+### New
+
+- **Ignored node labels:** list `nodeSelector` labels, such as instance type, zone, or Karpenter labels, that JellyCloud ignores when placing pods on its nodes. Common labels are ignored by default. See [Ignored labels](/configuration/workload-policies#ignored-labels).
+- **Operator tolerations:** install JellyCloud on clusters where every node has a taint by setting tolerations in the Helm values. See [Tolerations](/configuration/cluster-setup#tolerations).
+- **Network Proxy:** a `jelly-network-proxy` DaemonSet routes cluster traffic to pods on JellyCloud nodes, with no extra pods in your namespaces and no changes to your Deployments or Services. See [Network Proxy](/core-concepts/network-proxy).
+
+### Changed
+
+- **AKS identity detected automatically:** the Operator reads the AKS kubelet identity's client ID from your nodes when it is installed. See [AKS](/configuration/cluster-setup#aks-azure-kubernetes-service).
+- **Standard virtual node label:** JellyCloud nodes carry the `type=virtual-kubelet` label, so tools that skip virtual nodes skip them too. See [Jelly Nodes](/core-concepts/jelly-nodes).
+- **Running nodes after a Node Pool change:** running nodes that no longer match the pool are cordoned and deleted once idle. See [Manage a Node Pool](/configuration/nodes-and-node-pools#manage-a-node-pool).
+- **Node Pool Resources section:** select regions and machines independently, and order regions in the Regions Delivery Order panel. See [Location](/configuration/nodes-and-node-pools#location).
+
+### Fixed
+
+- Disks and IP addresses left behind by a failed VM creation are cleaned up on all cloud providers.
+- Pods are not rescheduled by mistake while their volumes are still being attached.
+
 ## November 15, 2026
 
 ### New
@@ -33,7 +53,6 @@ A summary of notable JellyCloud features and improvements, newest first. Follow 
 - Google Cloud regions in Asia and Johannesburg are available again in the Node Pool region list.
 - Google Cloud machines that failed to start are no longer counted toward a Node Pool's capacity.
 - Stopped nodes that fail to start again are deleted instead of being retried.
-- Node.js workloads on AKS clusters run correctly on JellyCloud nodes.
 
 ## October 30, 2026
 
