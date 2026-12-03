@@ -60,11 +60,11 @@ Do not start this phase until the user explicitly approves.
 
 3. Apply each approved change to the relevant docs files. Follow all writing conventions in `CLAUDE.md` exactly (no em/en dashes, colon after bold terms in lists, "to" not "–" for ranges, mandatory `## Connect your account {#credentials}` structure on provider pages, etc.).
 
-4. Update `docs/whats-new.md` with a release entry for this sync:
-   - Add a `## <Month YYYY>` section at the top (newest first), labeled with the month the changes shipped. Ask the user if the month is unclear.
-   - Never skip a month. If a month between the previous entry and this one had no user-facing changes, still add its section with a single line saying so.
-   - Use `### New` and `### Improved` subsections. Each item is one line, topic level only, in the form `- **Topic:** one sentence. See [Page](/link).` Describe product changes, not documentation edits, and link to the relevant doc section.
-   - If the month's section already exists, add to it instead of creating a duplicate.
+4. Update `docs/whats-new.md` with a release entry for each sprint in this sync:
+   - Add one `## <Month D, YYYY>` section per sprint at the top (newest first), dated with the sprint's end date (`endDate` of the Jira sprint field `customfield_10020`). Do not show sprint numbers. Entries before October 2026 stay grouped by month.
+   - Place each item under the sprint its Jira story belongs to.
+   - Use `### New`, `### Changed`, and `### Fixed` subsections, and leave out any that would be empty. New and Changed items are one line, topic level only, in the form `- **Topic:** one sentence. See [Page](/link).` Fixed items are one plain sentence each, user-visible bugs only. Describe product changes, not documentation edits, and link to the relevant doc section.
+   - If the sprint's section already exists, add to it instead of creating a duplicate.
 
 5. Highlight every changed section in red for review and do not commit. Follow the review-before-commit memory: wrap changed blocks in `<div className="review-changed">`, rebuild, and wait for the user to confirm the review is done before removing the highlights and committing.
 

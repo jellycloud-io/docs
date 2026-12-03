@@ -63,6 +63,12 @@ const sidebars: SidebarsConfig = {
       ],
     },
     {
+      type: 'category',
+      label: 'Integrations',
+      link: {type: 'doc', id: 'integrations/index'},
+      items: ['integrations/datadog', 'integrations/groundcover'],
+    },
+    {
       type: 'doc',
       id: 'ai-serving/index',
       label: 'AI Serving',

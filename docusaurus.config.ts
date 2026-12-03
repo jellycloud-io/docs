@@ -79,6 +79,13 @@ const config: Config = {
   ],
 
   plugins: [
+    // Lets docs import files as text with `?raw` (e.g. the onboarding scripts in static/scripts)
+    () => ({
+      name: 'raw-source-loader',
+      configureWebpack: () => ({
+        module: {rules: [{resourceQuery: /raw/, type: 'asset/source'}]},
+      }),
+    }),
     [
       '@docusaurus/plugin-client-redirects',
       {

@@ -8,6 +8,96 @@ sidebar_position: 3
 
 A summary of notable JellyCloud features and improvements, newest first. Follow the links for full details.
 
+## November 15, 2026
+
+### New
+
+- **groundcover integration:** groundcover sensors run on JellyCloud nodes with built-in settings, so they report the node they actually run on. See [groundcover](/integrations/groundcover).
+- **GCP connection properties:** set the subnet, network tags, resource labels, and resource tags for the VMs JellyCloud creates in Google Cloud. See [Properties](/cloud-providers/gcp#properties-optional).
+- **Node targeting and multiple values:** target specific nodes by name or Node Pools by name or ID, and list several providers, regions, or Node Pools in one policy. See [Settings reference](/configuration/workload-policies#settings-reference).
+- **Azure identity for the whole cluster:** set a default managed identity in the `ClusterConfig` instead of setting it on every namespace. See [AKS](/configuration/cluster-setup#aks-azure-kubernetes-service).
+- **IPv6 clusters:** connect Kubernetes clusters that use IPv6. See [Connect your cluster](/configuration/cluster-setup#connect-your-cluster).
+
+### Changed
+
+- **Node selector settings:** provider, region, Node Pool, and node targeting moved to a dedicated `nodeSelector` section of `ClusterConfig` and `WorkloadConfig`, with matching `node-selector.jellycloud.io` annotations. Values are validated when the resource is created. See [Settings reference](/configuration/workload-policies#settings-reference).
+- **Policy annotations:** policy settings on namespaces and workloads are now set with `scheduling.jellycloud.io` and `node-selector.jellycloud.io` annotations, which accept several values for list settings. See [Annotations](/configuration/workload-policies#annotations).
+- **Projects at onboarding:** add your Google Cloud projects when you connect the provider. JellyCloud tests every project before saving. See [Google Cloud](/cloud-providers/gcp#add-to-jellycloud).
+- **Node Pool form:** a clearer layout with collapsible Cloud setup, Resources, Capacity Type, and Advanced settings sections. Credentials are managed on the Cloud Providers page only. See [Node Pools](/configuration/nodes-and-node-pools#node-pools).
+- **Node Pool changes:** after you change a pool's machine type, boot disk, OS image, capacity type, or zones, stopped nodes that no longer match are deleted. See [Manage a Node Pool](/configuration/nodes-and-node-pools#manage-a-node-pool).
+- **Faster capacity fallback:** when a cloud provider has no capacity in a zone, JellyCloud moves on to the next zone sooner.
+- **Private hosts with a trailing dot:** fully qualified host names ending with a dot, such as `postgres.database.azure.com.`, are detected as private hosts.
+
+### Fixed
+
+- Google Cloud regions in Asia and Johannesburg are available again in the Node Pool region list.
+- Google Cloud machines that failed to start are no longer counted toward a Node Pool's capacity.
+- Stopped nodes that fail to start again are deleted instead of being retried.
+- Node.js workloads on AKS clusters run correctly on JellyCloud nodes.
+
+## October 30, 2026
+
+### New
+
+- **Oracle Cloud onboarding script:** connect an OCI compartment by running one script in Cloud Shell. See [Oracle Cloud](/cloud-providers/oracle#run-the-onboarding-script).
+- **Uninstall self-hosted nodes:** remove a self-hosted node from the Console. JellyCloud drains it and uninstalls the agent. See [Uninstall a self-hosted node](/configuration/nodes-and-node-pools#uninstall-a-self-hosted-node).
+
+### Changed
+
+- **Live DaemonSet updates:** `WorkloadConfig` changes apply to running DaemonSets without a redeploy. See [Supported workloads](/configuration/workload-policies#supported-workloads).
+- **Azure Container Registry pulls:** `imagePullPolicy: Always` works with private Azure Container Registry. See [AKS](/configuration/cluster-setup#aks-azure-kubernetes-service).
+
+### Fixed
+
+- Node status updates no longer drop a node's connectivity or readiness.
+- Console notifications are reflected on the page as they arrive.
+
+## October 16, 2026
+
+### New
+
+- **DaemonSets:** DaemonSets, such as monitoring and logging agents, can run on JellyCloud nodes and appear on the Console's Controllers page. See [Supported workloads](/configuration/workload-policies#supported-workloads).
+- **Datadog integration:** Datadog agents running on JellyCloud nodes report the node they actually run on, with built-in settings. See [Datadog](/integrations/datadog).
+- **WorkloadConfig priority:** all matching `WorkloadConfig` resources are merged, and `spec.priority` decides which one wins. See [When several WorkloadConfigs match](/configuration/workload-policies#when-several-workloadconfigs-match).
+- **Environment settings:** choose where downward API fields such as `status.hostIP` are resolved, and add environment variables to pods without changing their manifests. See [Environment variables](/configuration/workload-policies#environment-variables).
+- **ARM Node Pools:** use `arm64` machine types in Node Pools where the provider offers them. See [Node Pools](/configuration/nodes-and-node-pools#node-pools).
+- **Oracle Spot:** Spot and Spot First capacity are available for Oracle Node Pools. See [Capacity type](/configuration/nodes-and-node-pools#capacity-type).
+- **Several Nebius shared file systems:** configure more than one shared file system for a Nebius provider. See [Running static PVCs on JellyCloud](/configuration/volumes#running-static-pvcs-on-jellycloud).
+
+### Changed
+
+- **Opt-in scheduling by default:** the default mode of operation is now `forbidden`. After connecting a cluster, opt in the whole cluster, a namespace, or specific workloads. See [Mode of operation](/configuration/workload-policies#mode-of-operation).
+- **Kubernetes 1.37:** the JellyCloud Operator supports Kubernetes up to version 1.37. See [Supported Platforms](/supported-platforms).
+- **More private registries:** pull from registries that only allow your cluster's IP addresses, and from Amazon ECR with your EKS node role or a role you assign. See [Private registry](/configuration/cluster-setup#private-registry).
+- **Idle DaemonSet nodes:** nodes running only DaemonSets count as idle for scale-down. See [Scale-down behavior](/configuration/nodes-and-node-pools#scale-down-behavior).
+- **Safer scheduling:** pods that set `spec.nodeName` to a JellyCloud node are rejected, so they cannot bypass the scheduler. See [Supported workloads](/configuration/workload-policies#supported-workloads).
+- **Longer Console sessions:** sessions last 4 hours, and after signing in again you return to the page you were on.
+
+### Fixed
+
+- AWS Node Pools no longer ask for a project. See [Location](/configuration/nodes-and-node-pools#location).
+- Oracle volumes are deleted when their PVC is deleted, and Oracle reports clear errors for unsupported multi-volume setups.
+- Nebius volumes are deleted when they are no longer used.
+- Azure volumes no longer fail to attach with a conflict error.
+- NVIDIA H100 and H200 nodes report their GPU model and metrics correctly.
+
+## October 2, 2026
+
+### New
+
+- **hostPath volumes:** pods with `hostPath` volumes can run on JellyCloud nodes, except for paths reserved for JellyCloud. See [Supported volume types](/configuration/volumes#supported-volume-types).
+- **Google Cloud onboarding script:** connect a GCP project by running one script in Cloud Shell. See [Google Cloud](/cloud-providers/gcp#run-the-onboarding-script).
+
+### Changed
+
+- **Stopped idle nodes:** idle nodes are stopped for a quick restart instead of deleted, except in a few cases. See [Scale-down behavior](/configuration/nodes-and-node-pools#scale-down-behavior).
+
+### Fixed
+
+- Pods with a PVC are no longer rejected on AWS nodes.
+- AWS Node Pools can use several regions.
+- Google Cloud Node Pools keep their configuration and show the up-to-date list of projects and machine types.
+
 ## September 2026
 
 ### New
@@ -21,7 +111,7 @@ A summary of notable JellyCloud features and improvements, newest first. Follow 
 - **Shared file systems on Nebius:** `ReadWriteMany` and `ReadOnlyMany` PVCs are provisioned as Nebius Shared File Systems. See [Shared file systems](/configuration/volumes#shared-file-systems-readwritemany).
 - **Amazon ECR and EKS:** pull private images from Amazon ECR, and connect EKS clusters, including clusters with Karpenter-managed nodes. See [EKS](/configuration/cluster-setup#eks-amazon-elastic-kubernetes-service).
 
-### Improved
+### Changed
 
 - **Shared storage placement:** a PVC can now be backed by several volumes, and pods prefer nodes where a volume already exists. See [Shared PVC across pods and replicas](/configuration/volumes#shared-pvc-across-pods-and-replicas).
 - **Volumes survive cluster disconnect:** persistent volumes are retained when a cluster disconnects. See [Volume lifecycle on cluster disconnect](/configuration/volumes#volume-lifecycle-on-cluster-disconnect).
@@ -35,15 +125,15 @@ A summary of notable JellyCloud features and improvements, newest first. Follow 
 ### New
 
 - **AWS:** connect your AWS account using an IAM role that JellyCloud assumes. No long-lived access keys are stored. See [AWS](/cloud-providers/aws).
-- **Namespace-level policies:** label a namespace once to set scheduling defaults for every workload in it. See [Scheduling labels](/configuration/workload-policies#scheduling-labels).
+- **Namespace-level policies:** set scheduling defaults once for a namespace, and every workload in it inherits them. See [Apply to a whole namespace](/configuration/workload-policies#apply-to-a-whole-namespace).
 - **Mode of operation:** choose whether JellyCloud schedules workloads by default (`allowed`) or only on request (`forbidden`), at cluster, namespace, or workload level. See [Mode of operation](/configuration/workload-policies#mode-of-operation).
 - **Private registries:** service account `imagePullSecrets`, Google Artifact Registry through GCP Workload Identity, and AKS clusters with multiple managed identities. See [Private registry](/configuration/cluster-setup#private-registry).
 - **Disconnecting a cluster:** a documented way to remove JellyCloud from a cluster. See [Disconnecting a cluster](/configuration/cluster-setup#disconnecting-a-cluster).
 
-### Improved
+### Changed
 
-- **Policies v2:** a unified label schema with the `schedule.jellycloud.io` and `node-selector.jellycloud.io` families. See [Workload Policies](/configuration/workload-policies).
-- **Least-privilege custom roles:** the minimum permissions for GCP and Azure custom roles. See [Google Cloud](/cloud-providers/gcp#custom-role-minimum-required-permissions) and [Microsoft Azure](/cloud-providers/azure#custom-role-minimum-required-permissions).
+- **Policies v2:** a unified set of scheduling settings for mode, priority, Autoscaler use, and node selection. See [Workload Policies](/configuration/workload-policies).
+- **Least-privilege custom roles:** the minimum permissions for GCP and Azure custom roles. See [Google Cloud](/cloud-providers/gcp#permissions-reference) and [Microsoft Azure](/cloud-providers/azure#custom-role-minimum-required-permissions).
 
 ## July 2026
 
@@ -55,7 +145,7 @@ A summary of notable JellyCloud features and improvements, newest first. Follow 
 - **Deployment methods:** install with the automated Supervisor, or manage the Helm charts yourself with ArgoCD or CI pipelines. See [Deployment methods](/configuration/cluster-setup#deployment-methods).
 - **Node-to-node connectivity control:** enable or disable direct S2S connections between nodes. See [Security](/core-concepts/security#node-to-node-connectivity-s2s).
 
-### Improved
+### Changed
 
 - **Block device volumes:** `volumeMode: Block` volumes are supported. See [Block device volumes](/configuration/volumes#block-device-volumes).
 - **Enable and disable Node Pools:** pause autoscaling for a pool without deleting it.
@@ -76,4 +166,5 @@ A summary of notable JellyCloud features and improvements, newest first. Follow 
 
 - **Cloud providers:** Google Cloud, Civo, and Crusoe. See [Cloud Providers](/cloud-providers).
 - **Persistent volumes:** dynamic PVCs follow your pods to remote nodes, and object storage works without changes. See [Persistent Volumes](/core-concepts/persistent-volumes).
-- **Scheduling policies:** control where workloads run with `schedule.jellycloud.io` and `node-selector.jellycloud.io` labels. See [Workload Policies](/configuration/workload-policies).
+- **Scheduling policies:** control where workloads run, by mode, cloud provider, region, and Node Pool. See [Workload Policies](/configuration/workload-policies).
+
