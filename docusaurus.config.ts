@@ -79,6 +79,13 @@ const config: Config = {
   ],
 
   plugins: [
+    // Lets docs import files as text with `?raw` (e.g. the onboarding scripts in static/scripts)
+    () => ({
+      name: 'raw-source-loader',
+      configureWebpack: () => ({
+        module: {rules: [{resourceQuery: /raw/, type: 'asset/source'}]},
+      }),
+    }),
     [
       '@docusaurus/plugin-client-redirects',
       {
@@ -87,6 +94,7 @@ const config: Config = {
           {from: '/deployment-options', to: '/configuration'},
           {from: '/deployment-options/cluster-deployment', to: '/configuration/cluster-setup'},
           {from: '/policies', to: '/configuration/workload-policies'},
+          {from: '/core-concepts/proxy-pod', to: '/core-concepts/network-proxy'},
         ],
       },
     ],

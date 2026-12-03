@@ -10,7 +10,7 @@ Connecting a cluster installs the JellyCloud Operator, which bridges your Kubern
 
 **On this page:**
 - [Connect your cluster](#connect-your-cluster)
-- [Deployment methods](#deployment-methods)
+- [Deployment methods](#deployment-methods): [Tolerations](#tolerations)
 - [Access modes](#access-modes): [Seamless](#seamless-mode-default) · [Selective](#selective-rbac)
 - [Cluster-wide defaults (ClusterConfig)](#cluster-wide-defaults-clusterconfig)
 - [Private registry](#private-registry)
@@ -19,7 +19,7 @@ Connecting a cluster installs the JellyCloud Operator, which bridges your Kubern
 
 ## Connect your cluster
 
-**Requirements:** Your cluster needs at least one node with **2 vCPUs** and **4 GB memory** available to run the JellyCloud Operator. No network or firewall configuration is required.
+**Requirements:** Your cluster needs at least one node with **2 vCPUs** and **4 GB memory** available to run the JellyCloud Operator. IPv4 and IPv6 clusters are supported. No network or firewall configuration is required.
 
 :::tip Multiple clusters
 You can connect any number of Kubernetes clusters to JellyCloud. All of them share the same pool of connected instances. Workloads across clusters remain fully isolated from one another.
@@ -47,7 +47,16 @@ You can connect any number of Kubernetes clusters to JellyCloud. All of them sha
 
    You will see virtual nodes added by JellyCloud alongside your existing ones. Each node represents a group of instances sharing the same architecture. Run `kubectl describe node <node-name>` to inspect a node. Allocatable capacity reflects the actual resources of the instances you connected.
 
-4. Your cluster is now ready. Run any standard Kubernetes `Deployment` or `StatefulSet` and JellyCloud will schedule it across your connected nodes and cloud providers. No changes to your manifests are required.
+4. Allow JellyCloud to schedule workloads. By default, the [mode of operation](/configuration/workload-policies#mode-of-operation) is `forbidden`, so JellyCloud does not schedule any workload until you opt in. To let JellyCloud schedule workloads across the whole cluster:
+
+   ```bash
+   kubectl patch clusterconfig.controller.jellycloud.io cluster-config --type merge \
+     --patch '{"spec": {"scheduling": {"mode": "allowed"}}}'
+   ```
+
+   To opt in only specific namespaces or workloads instead, keep the cluster default and use a [WorkloadConfig](/configuration/workload-policies#workloadconfig).
+
+5. Your cluster is now ready. Run any standard Kubernetes `Deployment` or `StatefulSet` and JellyCloud will schedule it across your connected nodes and cloud providers. No changes to your manifests are required.
 
 ## Deployment methods
 
@@ -64,6 +73,21 @@ This is the recommended approach for most teams.
 If your organization manages cluster tooling through GitOps, ArgoCD, or internal CI pipelines, you can deploy JellyCloud components manually using the individual Helm chart links exposed in the Console under **Settings**. This lets you version-control the deployment, apply your own values overrides, and integrate JellyCloud into your existing release process.
 
 Both methods support all access modes described below.
+
+### Tolerations
+
+If every node in your cluster has a taint, the Operator pods need matching tolerations to start. Add them under `common.tolerations` in a Helm values file. The Supervisor applies them to every JellyCloud component it installs.
+
+```yaml title="values.yaml"
+common:
+  tolerations:
+    - key: dedicated
+      operator: Equal
+      value: platform
+      effect: NoSchedule
+```
+
+Pass the file to the Helm command from the Console with `-f values.yaml`.
 
 ## Access modes
 
@@ -127,7 +151,7 @@ Workloads in namespaces that are not whitelisted are silently skipped. They do n
 
 ## Cluster-wide defaults (ClusterConfig)
 
-The JellyCloud Operator creates a cluster-scoped `ClusterConfig` resource named `cluster-config` when it is installed. It holds the defaults JellyCloud applies to every workload in the cluster, unless a [Workload Policy](/configuration/workload-policies) overrides them for a namespace or workload. It also holds cloud credentials settings, such as the GCP service account used for [Artifact Registry access](#gke-google-kubernetes-engine).
+The JellyCloud Operator creates a cluster-scoped `ClusterConfig` resource named `cluster-config` when it is installed. It holds the defaults JellyCloud applies to every workload in the cluster, under `spec.scheduling`, `spec.nodeSelector`, `spec.network`, and `spec.environment`, unless a [Workload Policy](/configuration/workload-policies) overrides them for a namespace or workload. It also holds cloud credentials settings under `spec.credentials`: `gcp.serviceAccount` for [Artifact Registry access](#gke-google-kubernetes-engine), `azure.clientID` for the [AKS managed identity](#aks-azure-kubernetes-service), and `aws.roleARN` for [Amazon ECR access](#pulling-images-from-amazon-ecr).
 
 The defaults are:
 
@@ -138,13 +162,20 @@ metadata:
   name: cluster-config
 spec:
   scheduling:
-    mode: allowed
+    mode: forbidden
     priority: first
     autoscaler: allowed
     volumeSharedStorage: preferred
+  nodeSelector:
+    ignoredLabels:
+      - node.kubernetes.io/instance-type
+      - topology.kubernetes.io/zone
+      - karpenter.sh/**
   network:
     privateHostDetection: true
 ```
+
+The default `nodeSelector.ignoredLabels` list lets workloads that select nodes by instance type, zone, or Karpenter labels still run on JellyCloud nodes. See [Ignored labels](/configuration/workload-policies#ignored-labels).
 
 All fields are described in the [settings reference](/configuration/workload-policies#settings-reference).
 
@@ -152,20 +183,22 @@ All fields are described in the [settings reference](/configuration/workload-pol
 
 Confirm the Operator is deployed and all pods in the `jelly` namespace are in `Running` state, then update the `ClusterConfig` with `kubectl patch`, or edit it directly with `kubectl edit clusterconfig.controller.jellycloud.io cluster-config`.
 
-The most common change is the cluster-wide [mode of operation](/configuration/workload-policies#mode-of-operation). For example, to stop JellyCloud from scheduling any workload unless a namespace or workload opts in:
+The most common change is the cluster-wide [mode of operation](/configuration/workload-policies#mode-of-operation). For example, to let JellyCloud schedule any workload in the cluster unless a namespace or workload opts out:
 
 ```bash
 kubectl patch clusterconfig.controller.jellycloud.io cluster-config --type merge \
-  --patch '{"spec": {"scheduling": {"mode": "forbidden"}}}'
+  --patch '{"spec": {"scheduling": {"mode": "allowed"}}}'
 ```
 
-Set `mode` back to `allowed` to return to the default.
+Set `mode` back to `forbidden` to return to the default.
 
 ## Private registry
 
 JellyCloud supports pulling images from private container registries using standard Kubernetes mechanisms. Both pod-level and service account-level `imagePullSecrets` are supported. When pull secrets are attached to a Kubernetes `ServiceAccount`, the Operator reads and forwards them automatically, so you do not need to repeat them on every pod spec.
 
-For cloud-managed registries, see the [Kubernetes environments](#kubernetes-environments) section below. GKE clusters can use GCP Workload Identity to pull from Google Artifact Registry, AKS clusters can use Azure Managed Identity, and EKS clusters can pull from Amazon ECR using a refreshed pull secret.
+JellyCloud nodes can also pull from private registries that only accept connections from your cluster's IP addresses. No extra configuration is needed.
+
+For cloud-managed registries, see the [Kubernetes environments](#kubernetes-environments) section below. GKE clusters can use GCP Workload Identity to pull from Google Artifact Registry, AKS clusters can use Azure Managed Identity, and EKS clusters can pull from Amazon ECR with an IAM role.
 
 ## Kubernetes environments
 
@@ -217,23 +250,22 @@ After step 4, JellyCloud nodes will use the bound GCP service account to authent
 
 ### AKS (Azure Kubernetes Service)
 
-When your AKS cluster uses multiple managed identities, JellyCloud needs to know which identity to use for each workload. This is configured via a label applied at the pod or namespace level.
+JellyCloud nodes use the AKS kubelet managed identity to authenticate to Azure, for example to pull images from Azure Container Registry. When the Operator is installed, it reads the identity's client ID from the `kubernetes.azure.com/kubelet-identity-client-id` label on your AKS nodes and saves it as `credentials.azure.clientID` in the `ClusterConfig`. No setup is needed.
 
-:::note
-This configuration is only required if your cluster is configured with multiple managed identities. Single-identity clusters work without any additional setup.
-:::
+To use a different managed identity for the whole cluster, set its client ID in the `ClusterConfig`:
 
-**Step 1: Find the Client ID of the relevant Managed Identity**
+```bash
+kubectl patch clusterconfig.controller.jellycloud.io cluster-config --type merge \
+  --patch '{"spec": {"credentials": {"azure": {"clientID": "<client-id>"}}}}'
+```
 
-Locate the Client ID of the managed identity associated with your AKS node pool or workload identity configuration.
+To find the kubelet identity's client ID yourself, run:
 
-:::warning Do not use `az identity list` output directly
-Running `az identity list -g <resource-group> -o table` returns managed identity resource IDs, not the AKS workload identity Client ID. Use the Client ID shown in the Azure Portal or your AKS identity configuration.
-:::
+```bash
+az aks show -g <resource-group> -n <cluster-name> --query identityProfile.kubeletidentity.clientId -o tsv
+```
 
-**Step 2: Apply the Client ID label**
-
-Add the `azure.jellycloud.io/client-id` label to the workload or namespace:
+To use a different identity for a namespace or a workload, add the `azure.credentials.jellycloud.io/client-id` annotation. JellyCloud uses the pod's annotation first, then the namespace's annotation, then the `ClusterConfig` value.
 
 On a Deployment (applies to that workload only):
 
@@ -252,16 +284,19 @@ spec:
     metadata:
       labels:
         app: loadjob
-        azure.jellycloud.io/client-id: <client-id>
+      annotations:
+        azure.credentials.jellycloud.io/client-id: <client-id>
 ```
 
-On a Namespace (applies to all Deployments in that namespace):
+On a Namespace (applies to all workloads in that namespace):
 
 ```bash
-kubectl label namespace <namespace> azure.jellycloud.io/client-id=<client-id>
+kubectl annotate namespace <namespace> azure.credentials.jellycloud.io/client-id=<client-id>
 ```
 
 JellyCloud will use the specified managed identity when scheduling workloads onto AKS nodes.
+
+With **Azure Container Registry**, JellyCloud treats `imagePullPolicy: Always` as `IfNotPresent`, and clears the node's cached images so updated tags are still pulled.
 
 ### EKS (Amazon Elastic Kubernetes Service)
 
@@ -269,124 +304,29 @@ EKS clusters are supported, including clusters whose nodes are provisioned by [K
 
 #### Pulling images from Amazon ECR
 
-JellyCloud nodes run outside your EKS node groups, so they cannot use the EC2 instance profile that EKS nodes normally rely on to pull from ECR. Use an `imagePullSecret` instead. ECR pull tokens expire after 12 hours, so the secret must be refreshed on a schedule. The steps below run a `CronJob` that refreshes the token every 6 hours and attaches it to the workload's service account. JellyCloud forwards service account pull secrets automatically.
+JellyCloud nodes pull images from Amazon ECR with credentials of the `jelly-node` service account in the `jelly` namespace. They use the standard AWS credential chain, and the registry's region is taken from the image path.
 
-The examples use the `apps` namespace. Replace it with your workload namespace.
+In most EKS clusters this works without changes, because the node IAM role already allows pulling from ECR. If the default credentials lack ECR access, or the instance metadata service (IMDS) is disabled on your nodes, assign an existing IAM role that can pull from ECR to the `jelly-node` service account. Use one of the following methods:
 
-1. Create an IAM user with the `AmazonEC2ContainerRegistryReadOnly` policy and store its access key in the cluster:
+- **EKS Pod Identity:**
 
-   ```bash
-   kubectl create secret generic aws-ecr-creds \
-     --from-literal=AWS_ACCESS_KEY_ID=<access-key-id> \
-     --from-literal=AWS_SECRET_ACCESS_KEY=<secret-access-key> \
-     --from-literal=AWS_REGION=<region> \
-     -n apps
-   ```
+  ```bash
+  aws eks create-pod-identity-association \
+    --cluster-name <cluster-name> \
+    --namespace jelly \
+    --service-account jelly-node \
+    --role-arn arn:aws:iam::<account-id>:role/<role-name>
+  ```
 
-2. Create a service account that is allowed to update the pull secret:
+- **IAM Roles for Service Accounts (IRSA):** set the role in the `ClusterConfig`. JellyCloud adds the `eks.amazonaws.com/role-arn` annotation to the `jelly-node` service account for you. The role's trust policy must allow the `system:serviceaccount:jelly:jelly-node` subject.
 
-   ```yaml
-   apiVersion: v1
-   kind: ServiceAccount
-   metadata:
-     name: registry-refresher
-     namespace: apps
-   ---
-   apiVersion: rbac.authorization.k8s.io/v1
-   kind: Role
-   metadata:
-     name: secret-writer
-     namespace: apps
-   rules:
-     - apiGroups: [""]
-       resources: ["secrets"]
-       verbs: ["get", "create", "update", "patch"]
-   ---
-   apiVersion: rbac.authorization.k8s.io/v1
-   kind: RoleBinding
-   metadata:
-     name: registry-refresher-binding
-     namespace: apps
-   subjects:
-     - kind: ServiceAccount
-       name: registry-refresher
-       namespace: apps
-   roleRef:
-     kind: Role
-     name: secret-writer
-     apiGroup: rbac.authorization.k8s.io
-   ```
+  ```bash
+  kubectl patch clusterconfig.controller.jellycloud.io cluster-config --type merge \
+    --patch '{"spec": {"credentials": {"aws": {"roleARN": "arn:aws:iam::<account-id>:role/<role-name>"}}}}'
+  ```
 
-3. Create the refresh `CronJob`:
-
-   ```yaml
-   apiVersion: batch/v1
-   kind: CronJob
-   metadata:
-     name: ecr-token-refresh
-     namespace: apps
-   spec:
-     schedule: "0 */6 * * *"
-     successfulJobsHistoryLimit: 1
-     failedJobsHistoryLimit: 2
-     jobTemplate:
-       spec:
-         template:
-           spec:
-             serviceAccountName: registry-refresher
-             restartPolicy: OnFailure
-             volumes:
-               - name: token
-                 emptyDir: {}
-             initContainers:
-               # Fetch a fresh ECR token and registry address
-               - name: get-token
-                 image: amazon/aws-cli:2.17.0
-                 envFrom:
-                   - secretRef:
-                       name: aws-ecr-creds
-                 volumeMounts:
-                   - name: token
-                     mountPath: /token
-                 command:
-                   - /bin/sh
-                   - -c
-                   - |
-                     set -e
-                     ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-                     echo "${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com" > /token/registry
-                     aws ecr get-login-password --region "${AWS_REGION}" > /token/password
-             containers:
-               # Write the token into the ecr-pull secret
-               - name: update-secret
-                 image: alpine/k8s:1.35.9
-                 volumeMounts:
-                   - name: token
-                     mountPath: /token
-                 command:
-                   - /bin/sh
-                   - -c
-                   - |
-                     set -e
-                     kubectl create secret docker-registry ecr-pull \
-                       --docker-server="$(cat /token/registry)" \
-                       --docker-username=AWS \
-                       --docker-password="$(cat /token/password)" \
-                       --namespace=apps \
-                       --dry-run=client -o yaml | kubectl apply -f -
-   ```
-
-   To create the first token immediately instead of waiting for the schedule, run `kubectl create job --from=cronjob/ecr-token-refresh ecr-token-init -n apps`.
-
-4. Attach the pull secret to the service account your workloads use:
-
-   ```bash
-   kubectl patch serviceaccount default -n apps \
-     -p '{"imagePullSecrets":[{"name":"ecr-pull"}]}'
-   ```
-
-:::tip Avoid storing an access key
-On EKS, you can give the `registry-refresher` service account an IAM role through [IAM Roles for Service Accounts (IRSA)](https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html) instead of storing an access key. Annotate the service account with `eks.amazonaws.com/role-arn`, attach `AmazonEC2ContainerRegistryReadOnly` to the role, and remove the `aws-ecr-creds` secret and the `envFrom` block from the `get-token` init container (set `AWS_REGION` as a plain environment variable).
+:::warning Do not edit the service account directly
+Do not add annotations to the `jelly-node` service account by hand. JellyCloud manages it and removes manual changes on the next update. Use the `ClusterConfig` instead.
 :::
 
 ## Disconnecting a cluster

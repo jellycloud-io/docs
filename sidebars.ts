@@ -46,7 +46,7 @@ const sidebars: SidebarsConfig = {
       items: [
         'core-concepts/architecture',
         'core-concepts/jelly-nodes',
-        'core-concepts/proxy-pod',
+        'core-concepts/network-proxy',
         'core-concepts/persistent-volumes',
         'core-concepts/security',
       ],
@@ -61,6 +61,12 @@ const sidebars: SidebarsConfig = {
         'configuration/volumes',
         'configuration/workload-policies',
       ],
+    },
+    {
+      type: 'category',
+      label: 'Integrations',
+      link: {type: 'doc', id: 'integrations/index'},
+      items: ['integrations/datadog', 'integrations/groundcover'],
     },
     {
       type: 'doc',

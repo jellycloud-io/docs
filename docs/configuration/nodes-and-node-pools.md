@@ -59,16 +59,26 @@ curl -sSLf 'https://api.prod.jellycloud.io/agent/install.sh' | sudo env \
   sh
 ```
 
+### Uninstall a self-hosted node
+
+To remove a self-hosted node from JellyCloud, open the node's context menu in the Console and select **Uninstall**. Confirm that you understand the action cannot be undone. JellyCloud drains the node, moving its pods to other nodes, and then the agent uninstalls itself from the machine. This option is available only for nodes you installed yourself. Nodes that a Node Pool provisions are removed by the Autoscaler.
+
 ## Node Pools
 
-Node Pools let JellyCloud provision and scale compute in your connected cloud providers. You can create as many Node Pools as you need, and each pool can use a different cloud provider, project, or subscription. To target a specific pool from your workloads, use `nodePools` in a [WorkloadConfig](/configuration/workload-policies#workloadconfig).
+Node Pools let JellyCloud provision and scale compute in your connected cloud providers. You can create as many Node Pools as you need, and each pool can use a different cloud provider, project, or subscription. To target a specific pool from your workloads, use `nodeSelector.nodePools` in a [WorkloadConfig](/configuration/workload-policies#workloadconfig).
+
+The Node Pool form has five sections: the pool name, **Cloud setup** (provider and subscription, compartment, or project), **Resources** (regions and machine configuration), **Capacity Type**, and **Advanced settings**. Each section can be collapsed and shows a summary of its current selections. Connect the cloud provider on the **Cloud Providers** page before you create a pool in it. Credentials are not entered in the Node Pool form.
+
+Node Pools can use ARM (`arm64`) machine types where the provider offers them. JellyCloud places pods only on nodes that match their operating system and CPU architecture.
 
 ### Location
 
-- **Subscription, compartment, or project:** each Node Pool provisions into one subscription (Azure), compartment (Oracle), or project (GCP and other providers). Pick an existing entry or add a new one inline. Entries are managed in the provider's settings, and an entry cannot be deleted while a Node Pool uses it.
-- **Regions and zones:** choose one or more regions and availability zones, ordered by priority. JellyCloud provisions new instances in that order, starting with the first region and moving to the next only when the previous one cannot fulfill the request.
+- **Subscription, compartment, or project:** on Azure, Oracle, GCP, Nebius, and Crusoe, each Node Pool provisions into one subscription (Azure), compartment (Oracle), or project (GCP, Nebius, and Crusoe). AWS, DigitalOcean, Hetzner, and Civo do not use this setting. Pick an existing entry or add a new one inline by entering its name and ID (for example, **Project name** and **Project ID**). Entries are managed in the provider's settings, and an entry cannot be deleted while a Node Pool uses it.
+- **Regions and zones:** in the **Resources** section, select one or more regions and zones. The **Regions Delivery Order** panel sets their priority: JellyCloud provisions new instances in the first region and moves to the next only when the previous one cannot fulfill the request.
 
 ### Capacity type
+
+**Spot** and **Spot First** are available on providers that offer Spot instances, including Oracle.
 
 - **On-Demand:** stable, always-available capacity. Instances are not reclaimed by the provider.
 - **Spot:** significantly lower cost, with the trade-off that instances can be reclaimed by the cloud provider. JellyCloud handles revocation automatically: when a spot instance is about to be terminated, JellyCloud drains the node and reschedules affected pods before the instance is lost.
@@ -89,6 +99,21 @@ Label and taint keys and values follow the standard Kubernetes format.
 
 After creation, you can enable, disable, rename, or delete a Node Pool from its card menu in the Console. Disabling a Node Pool stops autoscaling for that pool. Existing nodes continue running, but no new nodes are provisioned until the pool is re-enabled.
 
+Changing a Node Pool's machine type, boot disk, OS image, or capacity type affects the pool's existing nodes, because they no longer match the pool's configuration. Removing a region or zone from the pool affects the existing nodes there in the same way:
+
+- **Stopped nodes** are deleted.
+- **Running nodes** are cordoned: they keep running their current workloads but accept no new ones. Once a node is idle, it is deleted.
+
+New nodes are provisioned with the updated settings. A project, subscription, or compartment cannot be removed from the provider while any node still uses it.
+
 ### Scale-down behavior
 
-The Autoscaler removes nodes that are no longer needed. General Compute nodes are consolidated when their CPU and memory utilization drops below 30%. GPU nodes are removed once they have no running workloads.
+The Autoscaler removes nodes that are no longer needed. General Compute nodes are consolidated when their CPU and memory utilization drops below 30%. GPU nodes are removed once they have no running workloads. A node that runs only DaemonSet pods, such as monitoring or logging agents, counts as having no workloads.
+
+Idle nodes are usually stopped rather than deleted, so they can start again quickly when demand returns. A node is deleted instead when:
+
+- It never reached the `Ready` state.
+- The pool's stopped and running nodes together have reached its maximum node count.
+- It is an Oracle Spot instance. Oracle does not support stopping Spot instances.
+- It fails to start again, or does not reach the `Ready` state after starting.
+
