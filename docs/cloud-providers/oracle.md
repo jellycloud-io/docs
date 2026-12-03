@@ -48,7 +48,7 @@ To run it:
    curl -sSLfO 'https://docs.jellycloud.io/scripts/jellycloud-oci-onboard.sh' && bash jellycloud-oci-onboard.sh
    ```
 
-3. Answer the prompts: the compartment, the identity domain (**Default** is recommended), and, for a new user, an email address. Select an existing compartment or create a new one. You can use the root compartment, but a dedicated child compartment for each JellyCloud environment, such as dev or prod, is recommended.
+3. Answer the prompts: the compartment, the identity domain (**Default** is recommended), and, for a new user, an email address. Select an existing compartment or create a new one (default name `jellycloud`). The root compartment is not allowed, so each JellyCloud environment, such as dev or prod, gets its own compartment.
 4. When the script finishes, copy the **Oracle configuration** block and the **Compartment OCID** it prints. Download the private key from the Cloud Shell menu (**Download**), using the path the script prints.
 5. After you add the provider in JellyCloud, delete the key and configuration files from Cloud Shell with the `rm` command the script prints.
 

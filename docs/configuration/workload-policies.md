@@ -21,7 +21,7 @@ The same settings can also be set as annotations on a namespace or directly on a
 
 ## Supported workloads
 
-JellyCloud schedules pods created by `Deployment`, `StatefulSet`, `DaemonSet`, `ReplicaSet`, `Job`, and `CronJob` resources, as well as standalone pods. DaemonSets, such as monitoring and logging agents, run one pod on each JellyCloud node when their mode is `allowed`, and appear on the Console's **Controllers** page. A DaemonSet whose mode is `forbidden` stays on your regular nodes.
+JellyCloud schedules pods created by `Deployment`, `StatefulSet`, `DaemonSet`, `ReplicaSet`, `Job`, and `CronJob` resources, as well as standalone pods. Any DaemonSet, such as a monitoring or logging agent, runs one pod on each JellyCloud node when its mode is `allowed`, for example through a `WorkloadConfig` that targets it, and appears on the Console's **Controllers** page. A DaemonSet whose mode is `forbidden` stays on your regular nodes.
 
 :::note
 A pod that sets `spec.nodeName` to a JellyCloud node is rejected, because setting `nodeName` bypasses the Kubernetes scheduler. To pin a workload to specific nodes, use `nodeSelector.nodes` in a `WorkloadConfig` instead.

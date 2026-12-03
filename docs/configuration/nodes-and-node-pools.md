@@ -61,7 +61,7 @@ curl -sSLf 'https://api.prod.jellycloud.io/agent/install.sh' | sudo env \
 
 ### Uninstall a self-hosted node
 
-To remove a self-hosted node from JellyCloud, open the node's context menu in the Console and select the uninstall option. Confirm that you understand the action cannot be undone. JellyCloud drains the node, moving its pods to other nodes, and then the agent uninstalls itself from the machine. This option is available only for nodes you installed yourself. Nodes that a Node Pool provisions are removed by the Autoscaler.
+To remove a self-hosted node from JellyCloud, open the node's context menu in the Console and select **Uninstall**. Confirm that you understand the action cannot be undone. JellyCloud drains the node, moving its pods to other nodes, and then the agent uninstalls itself from the machine. This option is available only for nodes you installed yourself. Nodes that a Node Pool provisions are removed by the Autoscaler.
 
 ## Node Pools
 
