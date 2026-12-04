@@ -3,6 +3,7 @@ import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
 import * as dotenv from 'dotenv';
 import * as path from 'path';
+import rehypeAgentMarkdown, {remarkFixIndexLinks} from './src/plugins/rehype-agent-markdown.mjs';
 
 const DEPLOY_ENV = process.env.DEPLOY_ENV ?? 'prod';
 dotenv.config({path: path.resolve(__dirname, `.env.${DEPLOY_ENV}`)});
@@ -86,6 +87,51 @@ const config: Config = {
         module: {rules: [{resourceQuery: /raw/, type: 'asset/source'}]},
       }),
     }),
+    [
+      '@signalwire/docusaurus-plugin-llms-txt',
+      {
+        siteTitle: 'JellyCloud Documentation',
+        siteDescription:
+          'JellyCloud extends your Kubernetes clusters to run workloads on compute across cloud providers and your own machines.',
+        depth: 1,
+        enableDescriptions: false,
+        includeOrder: [
+          '/quick-start',
+          '/whats-new',
+          '/core-concepts/**',
+          '/configuration/**',
+          '/cloud-providers/**',
+          '/integrations/**',
+          '/supported-platforms/**',
+          '/ai-serving/**',
+          '/recipes/**',
+          '/support',
+        ],
+        onRouteError: 'warn',
+        content: {
+          beforeDefaultRehypePlugins: [rehypeAgentMarkdown],
+          remarkPlugins: [remarkFixIndexLinks],
+          routeRules: [
+            {route: '/quick-start', categoryName: 'Quick Start'},
+            {route: '/whats-new', categoryName: "What's New"},
+            {route: '/cloud-providers/**', categoryName: 'Cloud Providers'},
+            {route: '/supported-platforms/**', categoryName: 'Supported Platforms'},
+            {route: '/configuration/**', categoryName: 'Configuration'},
+            {route: '/core-concepts/**', categoryName: 'Core Concepts'},
+            {route: '/integrations/**', categoryName: 'Integrations'},
+            {route: '/ai-serving/**', categoryName: 'AI Serving'},
+            {route: '/recipes/**', categoryName: 'Recipes'},
+            {route: '/support', categoryName: 'Support'},
+          ],
+          enableMarkdownFiles: true,
+          enableLlmsFullTxt: false,
+          relativePaths: false,
+          includeDocs: true,
+          includePages: false,
+          includeBlog: false,
+        },
+      },
+    ],
     [
       '@docusaurus/plugin-client-redirects',
       {

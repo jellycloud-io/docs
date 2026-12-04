@@ -1,0 +1,91 @@
+.root {
+  position: relative;
+  float: right;
+  margin: 0.4rem 0 0.75rem 1rem;
+  z-index: 10;
+}
+
+.group {
+  display: inline-flex;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: var(--ifm-button-border-radius, 6px);
+  overflow: hidden;
+  background: var(--ifm-background-surface-color);
+}
+
+.main,
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 0;
+  background: transparent;
+  color: var(--ifm-font-color-base);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  padding: 0.3rem 0.65rem;
+}
+
+.toggle {
+  border-left: 1px solid var(--ifm-color-emphasis-300);
+  padding: 0.3rem 0.4rem;
+}
+
+.main:hover,
+.toggle:hover,
+.main:focus-visible,
+.toggle:focus-visible {
+  background: var(--ifm-color-emphasis-100);
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.35rem);
+  min-width: 16rem;
+  margin: 0;
+  padding: 0.35rem;
+  list-style: none;
+  background: var(--ifm-background-surface-color);
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: 8px;
+  box-shadow: var(--ifm-global-shadow-md);
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ifm-font-color-base);
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.item:hover,
+.item:focus-visible {
+  background: var(--ifm-color-emphasis-100);
+  color: var(--ifm-font-color-base);
+  text-decoration: none;
+}
+
+.item span {
+  color: var(--ifm-color-emphasis-700);
+  font-size: 0.78rem;
+}
+
+@media (max-width: 996px) {
+  .root {
+    float: none;
+    display: flex;
+    justify-content: flex-end;
+    margin: 0 0 0.75rem;
+  }
+}
