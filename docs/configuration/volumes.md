@@ -12,15 +12,32 @@ Standard dynamic PVCs work on JellyCloud with no configuration. This page covers
 Each pod can currently use one PVC.
 :::
 
+## Supported volume types
+
+Pods scheduled on JellyCloud nodes can use the following volume types:
+
+- **`persistentVolumeClaim`:** see the sections below.
+- **`emptyDir`, `configMap`, `secret`, `downwardAPI`, and `projected`:** supported as in any Kubernetes cluster.
+- **`hostPath`:** supported, read-only or read-write, except for paths under `/opt/jellycloud`, `/var/lib/jellycloud`, and `/var/log/jellycloud`, which are reserved for JellyCloud. To map a hostPath to storage you have attached to self-hosted nodes, see [PVC Passthrough](#pvc-passthrough-self-hosted-nodes).
+
+A pod that uses any other volume type, or a reserved hostPath, is not placed on JellyCloud nodes.
+
 ## Shared PVC across pods and replicas
 
-When multiple pods or replicas reference the same PVC, JellyCloud decides where to place each one based on where the PVC's volumes already exist. A single PVC can be backed by more than one cloud volume, each in its own provider and zone. You control how strictly pods stay with the existing volume using the `volume.jellycloud.io/shared-storage` label on the pod template:
+When multiple pods or replicas reference the same PVC, JellyCloud decides where to place each one based on where the PVC's volumes already exist. A single PVC can be backed by more than one cloud volume, each in its own provider and zone. You control how strictly pods stay with the existing volume using the `scheduling.volumeSharedStorage` field of a [WorkloadConfig](/configuration/workload-policies#workloadconfig):
 
 ```yaml
-template:
-  metadata:
-    labels:
-      volume.jellycloud.io/shared-storage: required
+apiVersion: controller.jellycloud.io/v1alpha1
+kind: WorkloadConfig
+metadata:
+  name: db-storage
+  namespace: data
+spec:
+  target:
+    kind: StatefulSet
+    name: db
+  scheduling:
+    volumeSharedStorage: required
 ```
 
 | Value | Behavior |
@@ -28,7 +45,7 @@ template:
 | `preferred` (default) | JellyCloud first places the pod on a node that already has one of this PVC's volumes attached, so several pods can share a zone. If no such node is available, JellyCloud places the pod elsewhere and creates a new volume for the PVC in that zone or cloud. |
 | `required` | Pods are placed only in the zone where the PVC's volume already exists. No new volume is created. If no node is available in that zone, the pod stays unscheduled rather than running elsewhere. |
 
-To set this for a whole namespace or for specific workloads without changing their manifests, use the `scheduling.volumeSharedStorage` field of a [WorkloadConfig](/configuration/workload-policies#workloadconfig) instead of the label.
+Leave out `target` to apply it to the whole namespace. You can also set the `scheduling.jellycloud.io/volume-shared-storage` [annotation](/configuration/workload-policies#annotations) on the pod template, but a `WorkloadConfig` is recommended.
 
 :::caution New volumes start empty
 With `preferred`, a volume created in a new zone or cloud is a fresh, empty volume. Data is not copied or replicated between the volumes of the same PVC. If every replica must see the same data, use `required`, or use a shared file system or object storage instead.
@@ -76,7 +93,7 @@ metadata:
 With `jellycloud.io/managed`, JellyCloud provisions a new remote volume. Data in the local PV is not copied to it.
 :::
 
-**Use a Nebius shared file system:** if your data already lives in a Nebius Shared File System that is configured for your Nebius provider in JellyCloud, add the `volume.jellycloud.io/existing` annotation with the file system ID. JellyCloud mounts that file system instead of creating a volume. The ID must match the shared file system configured for the provider, and this option is available on Nebius only.
+**Use a Nebius shared file system:** if your data already lives in a Nebius Shared File System that is configured for your Nebius provider in JellyCloud, add the `volume.jellycloud.io/existing` annotation with the file system ID. JellyCloud mounts that file system instead of creating a volume. You can configure several shared file systems for the provider, and the ID must match one of them. This option is available on Nebius only.
 
 ```yaml
 apiVersion: v1

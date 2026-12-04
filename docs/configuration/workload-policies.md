@@ -15,9 +15,19 @@ For teams that need more control, Workload Policies let you fine-tune how JellyC
 
 Because policies live in their own resources, you can manage them centrally, for example in Git with Argo CD, without changing your workload manifests.
 
-:::note Labels are still supported
-The same settings can also be set as labels on a namespace or directly on a workload. This works, but is not recommended, because it spreads placement rules across many manifests. See [Labels and annotations](#labels-and-annotations).
+:::note Annotations are also supported
+The same settings can also be set as annotations on a namespace or directly on a workload. This works, but is not recommended, because it spreads placement rules across many manifests. See [Annotations](#annotations).
 :::
+
+## Supported workloads
+
+JellyCloud schedules pods created by `Deployment`, `StatefulSet`, `DaemonSet`, `ReplicaSet`, `Job`, and `CronJob` resources, as well as standalone pods. Any DaemonSet, such as a monitoring or logging agent, runs one pod on each JellyCloud node when its mode is `allowed`, for example through a `WorkloadConfig` that targets it, and appears on the Console's **Controllers** page. A DaemonSet whose mode is `forbidden` stays on your regular nodes.
+
+:::note
+A pod that sets `spec.nodeName` to a JellyCloud node is rejected, because setting `nodeName` bypasses the Kubernetes scheduler. To pin a workload to specific nodes, use `nodeSelector.nodes` in a `WorkloadConfig` instead.
+:::
+
+Changes to a `WorkloadConfig` that matches a DaemonSet apply to its running pods. You do not need to redeploy the DaemonSet.
 
 ## How policies are applied
 
@@ -25,20 +35,62 @@ Settings are resolved field by field. Each level overrides only the fields it se
 
 1. [`ClusterConfig`](/configuration/cluster-setup#cluster-wide-defaults-clusterconfig)
 2. A `WorkloadConfig` without a `target` in the workload's namespace
-3. Policy labels on the namespace
-4. A `WorkloadConfig` that targets the workload (for example, its `Deployment`), then policy labels on that workload
-5. A `WorkloadConfig` that targets the pod, then policy labels on the pod
+3. Policy annotations on the namespace
+4. A `WorkloadConfig` that targets the workload (for example, its `Deployment`), then policy annotations on that workload
+5. A `WorkloadConfig` that targets the pod, then policy annotations on the pod
 
-When several `WorkloadConfig` resources match the same workload, a match by `name` wins over a match by `selector`. If there is still more than one, the one whose name comes first alphabetically is used.
+### When several WorkloadConfigs match
+
+All `WorkloadConfig` resources that match a workload at the same level are merged, not just one. They are applied in order, and each one overrides the fields it sets:
+
+1. Configs that match by `selector` are applied before configs that match by `name`, so a match by name always wins.
+2. Within each group, configs are applied in ascending `spec.priority` (default `0`), so the highest priority wins.
+3. Configs with the same priority are applied in alphabetical order of their names, so the name that sorts last wins.
+
+For example, to make sure a config overrides others that also match the same workload, give it a higher priority:
+
+```yaml
+apiVersion: controller.jellycloud.io/v1alpha1
+kind: WorkloadConfig
+metadata:
+  name: gpu-override
+  namespace: data
+spec:
+  priority: 10
+  target:
+    kind: Deployment
+    selector:
+      matchLabels:
+        tier: inference
+  nodeSelector:
+    nodePools: [ "h100-pool" ]
+```
+
+### Built-in WorkloadConfigs
+
+JellyCloud installs a few `WorkloadConfig` resources for common third-party tools. They are labeled `jellycloud.io/managed: "true"` and have `priority: -1`, so any `WorkloadConfig` you create for the same workload overrides them.
+
+For the tools covered and the settings applied, see [Integrations](/integrations).
 
 ## Mode of operation
 
 The mode of operation controls whether JellyCloud schedules workloads by default or only when explicitly instructed:
 
-- **`allowed` (default):** JellyCloud attempts to schedule any workload in the cluster. To exclude a namespace or workload, set `mode: forbidden` in a `WorkloadConfig` for it.
-- **`forbidden`:** JellyCloud does not schedule any workload by default. Only namespaces or workloads with `mode: allowed` or `mode: required` in a `WorkloadConfig` are scheduled on JellyCloud nodes.
+- **`forbidden` (default):** JellyCloud does not schedule any workload by default. Only namespaces or workloads with `mode: allowed` or `mode: required` in a `WorkloadConfig` are scheduled on JellyCloud nodes.
+- **`allowed`:** JellyCloud attempts to schedule any workload in the cluster. To exclude a namespace or workload, set `mode: forbidden` in a `WorkloadConfig` for it.
 
-Set the cluster-wide mode in the [`ClusterConfig`](/configuration/cluster-setup#cluster-wide-defaults-clusterconfig), and override it per namespace or workload with a `WorkloadConfig`.
+Set the cluster-wide mode in the [`ClusterConfig`](/configuration/cluster-setup#change-the-defaults), and override it per namespace or workload with a `WorkloadConfig`. For example, to opt in every workload in the `data` namespace while the cluster stays `forbidden`:
+
+```yaml
+apiVersion: controller.jellycloud.io/v1alpha1
+kind: WorkloadConfig
+metadata:
+  name: data-opt-in
+  namespace: data
+spec:
+  scheduling:
+    mode: allowed
+```
 
 ## WorkloadConfig
 
@@ -57,6 +109,7 @@ metadata:
 spec:
   scheduling:
     mode: required
+  nodeSelector:
     providers: [ "GCP" ]
 ```
 
@@ -79,6 +132,7 @@ spec:
   scheduling:
     mode: required
     autoscaler: allowed
+  nodeSelector:
     nodePools: [ "aws-compute" ]
 ```
 
@@ -102,64 +156,127 @@ spec:
 
 ## Settings reference
 
-The following fields are available under `spec.scheduling` and `spec.network` in both `ClusterConfig` and `WorkloadConfig`.
+The following fields are available under `spec.scheduling`, `spec.nodeSelector`, `spec.network`, and `spec.environment` in both `ClusterConfig` and `WorkloadConfig`. A `WorkloadConfig` also has `spec.priority` and `spec.target`, described [above](#workloadconfig).
 
 | Field | Values | Description |
 |---|---|---|
-| `scheduling.mode` | `allowed` (default) \| `required` \| `forbidden` | **`allowed`:** pods run on JellyCloud or regular nodes, depending on `priority`. **`required`:** pods run only on JellyCloud nodes. **`forbidden`:** pods never run on JellyCloud nodes. |
+| `scheduling.mode` | `forbidden` (default) \| `allowed` \| `required` | **`allowed`:** pods run on JellyCloud or regular nodes, depending on `priority`. **`required`:** pods run only on JellyCloud nodes. **`forbidden`:** pods never run on JellyCloud nodes. |
 | `scheduling.priority` | `first` (default) \| `last` | Applies when `mode` is `allowed`. **`first`:** JellyCloud nodes are preferred. **`last`:** JellyCloud nodes are used only if no regular node can take the pod. |
 | `scheduling.autoscaler` | `allowed` (default) \| `undesirable` \| `forbidden` | **`allowed`:** pods may run on nodes the Autoscaler provisions. **`undesirable`:** autoscaled nodes are used only if no existing node is available. **`forbidden`:** pods never trigger or use autoscaled nodes. |
 | `scheduling.volumeSharedStorage` | `preferred` (default) \| `required` | Placement of pods that share a PVC. See [Shared PVC across pods and replicas](/configuration/volumes#shared-pvc-across-pods-and-replicas). |
 | `scheduling.allowGPUNodes` | `true` \| `false` (default) | Allows pods that do not request GPUs to run on GPU nodes. |
-| `scheduling.providers` | List of provider names | Run only on JellyCloud nodes from these cloud providers. |
-| `scheduling.regions` | List of region names | Run only on JellyCloud nodes in these regions. |
-| `scheduling.nodePools` | List of Node Pool names | Run only on JellyCloud nodes from these Node Pools. |
+| `nodeSelector.providers` | List of provider names | Run only on JellyCloud nodes from these cloud providers. |
+| `nodeSelector.regions` | List of region names | Run only on JellyCloud nodes in these regions. |
+| `nodeSelector.nodePools` | List of Node Pool names | Run only on JellyCloud nodes from these Node Pools. |
+| `nodeSelector.nodePoolIDs` | List of Node Pool IDs | Same as `nodePools`, but by Node Pool ID. |
+| `nodeSelector.nodes` | List of node names | Run only on these JellyCloud nodes. |
+| `nodeSelector.ignoredLabels` | List of label patterns | Labels in the pod's `nodeSelector` that JellyCloud ignores when placing it on JellyCloud nodes. See [Ignored labels](#ignored-labels). |
 | `network.privateHostDetection` | `true` (default) \| `false` | Detects private hosts referenced in the pod definition. |
 | `network.customPrivateHosts` | List of host names | Additional private hosts to add to the detected ones. |
+| `environment.fieldSources` | Map of downward API field path to `local` (default) \| `remote` | Where the value of a downward API field in the pod's environment comes from. See [Environment variables](#environment-variables). |
+| `environment.additionalEnvs` | List of environment variables | Variables added to every container of the pod. A variable the container already defines is not overwritten. |
 
 :::note
-`providers`, `regions`, and `nodePools` currently support a single value each.
+The `nodeSelector` fields accept several values, both in a `ClusterConfig` or `WorkloadConfig` and in the equivalent [annotations](#annotations). Each value must be a valid Kubernetes label value: up to 63 letters, digits, `-`, `_`, or `.`, starting and ending with a letter or digit. A `WorkloadConfig` with an invalid value is rejected. `ignoredLabels` values are patterns instead, described below.
 :::
 
-## Labels and annotations
+### Ignored labels
 
-Every scheduling setting can also be set with a label, on a namespace or on a workload. JellyCloud reads labels from the workload object (for example, the `Deployment` under `metadata.labels`) and from its pods (`spec.template.metadata.labels`). Labels override any `WorkloadConfig` at the same level, as described in [How policies are applied](#how-policies-are-applied).
+Workloads often select nodes by labels that JellyCloud nodes do not have, such as an instance type, a zone, or a Karpenter label. `nodeSelector.ignoredLabels` lists the label keys JellyCloud ignores in a pod's `nodeSelector` when it places the pod on JellyCloud nodes, so the pod can still run there.
 
-:::caution Not recommended
-Labels are supported for compatibility and quick tests. For anything long-lived, prefer a `WorkloadConfig`, so placement rules stay in one place and do not require changes to workload manifests.
-:::
+Each value is a label key or a pattern, where `*` matches any characters except `/`. For example, `node.kubernetes.io/instance-type` matches one label, and `karpenter.sh/**` matches every label with the `karpenter.sh/` prefix. Invalid patterns are skipped.
 
-### Scheduling labels
+The `ClusterConfig` ignores these labels by default:
 
-| Label | Equivalent field | Values |
-|---|---|---|
-| `schedule.jellycloud.io/mode` | `scheduling.mode` | `allowed` \| `required` \| `forbidden` |
-| `schedule.jellycloud.io/priority` | `scheduling.priority` | `first` \| `last` |
-| `schedule.jellycloud.io/autoscaler` | `scheduling.autoscaler` | `allowed` \| `undesirable` \| `forbidden` |
-| `volume.jellycloud.io/shared-storage` | `scheduling.volumeSharedStorage` | `preferred` \| `required` |
-| `node-selector.jellycloud.io/provider` | `scheduling.providers` | Cloud provider name |
-| `node-selector.jellycloud.io/region` | `scheduling.regions` | Region name |
-| `node-selector.jellycloud.io/node-pool` | `scheduling.nodePools` | Node Pool name |
-| `node-selector.jellycloud.io/node-id` | None | Schedule only on the specified node ID. |
-| `node-selector.jellycloud.io/node-name` | None | Schedule only on the named static node. |
-| `node-selector.jellycloud.io/accelerator` | None | Restrict scheduling to nodes with the specified GPU model. |
+- `node.kubernetes.io/instance-type`
+- `topology.kubernetes.io/zone`
+- `karpenter.sh/**`
 
-For example, to target a provider and region for every workload in a namespace:
+Lists from the `ClusterConfig` and from matching `WorkloadConfig` resources are combined. A `WorkloadConfig` adds labels to the list:
 
-```bash
-kubectl label namespace team-a node-selector.jellycloud.io/provider=GCP
-kubectl label namespace team-a node-selector.jellycloud.io/region=us-east1
+```yaml
+apiVersion: controller.jellycloud.io/v1alpha1
+kind: WorkloadConfig
+metadata:
+  name: ignore-pool-label
+  namespace: analytics
+spec:
+  nodeSelector:
+    ignoredLabels: [ "cloud.google.com/gke-nodepool" ]
 ```
 
-### Annotations
+### Environment variables
+
+Pods running on JellyCloud nodes can read [downward API](https://kubernetes.io/docs/concepts/workloads/pods/downward-api/) fields, such as `status.hostIP`, in their environment. By default, each field resolves to its value in your cluster (`local`). Set a field to `remote` to resolve it from the JellyCloud node the pod actually runs on instead. Use `additionalEnvs` to inject variables into every container without changing the workload manifest.
+
+```yaml
+apiVersion: controller.jellycloud.io/v1alpha1
+kind: WorkloadConfig
+metadata:
+  name: agent-env
+  namespace: monitoring
+spec:
+  environment:
+    fieldSources:
+      status.hostIP: remote
+    additionalEnvs:
+      - name: CLUSTER_ROLE
+        value: jellycloud
+```
+
+When several configs set `environment`, `fieldSources` entries are merged by field path and `additionalEnvs` entries are merged by variable name, with later configs overriding earlier ones.
+
+## Annotations
+
+Every setting can also be set with an annotation, on a namespace or on a workload. JellyCloud reads annotations from the workload object (for example, the `Deployment` under `metadata.annotations`) and from its pods (`spec.template.metadata.annotations`). Annotations override any `WorkloadConfig` at the same level, as described in [How policies are applied](#how-policies-are-applied).
+
+:::caution Not recommended
+Annotations are supported for compatibility and quick tests. For anything long-lived, prefer a `WorkloadConfig`, so placement rules stay in one place and do not require changes to workload manifests.
+:::
+
+### Scheduling annotations
+
+Set these on a namespace, a workload, or a pod template.
+
+| Annotation | Equivalent field | Values |
+|---|---|---|
+| `scheduling.jellycloud.io/mode` | `scheduling.mode` | `forbidden` \| `allowed` \| `required` |
+| `scheduling.jellycloud.io/priority` | `scheduling.priority` | `first` \| `last` |
+| `scheduling.jellycloud.io/autoscaler` | `scheduling.autoscaler` | `allowed` \| `undesirable` \| `forbidden` |
+| `scheduling.jellycloud.io/volume-shared-storage` | `scheduling.volumeSharedStorage` | `preferred` \| `required` |
+| `scheduling.jellycloud.io/allow-gpu-nodes` | `scheduling.allowGPUNodes` | `true` \| `false` |
+
+### Node selector annotations
+
+Set these on a namespace, a workload, or a pod template. Separate several values with commas or spaces.
+
+| Annotation | Equivalent field | Values |
+|---|---|---|
+| `node-selector.jellycloud.io/providers` | `nodeSelector.providers` | Cloud provider names |
+| `node-selector.jellycloud.io/regions` | `nodeSelector.regions` | Region names |
+| `node-selector.jellycloud.io/node-pools` | `nodeSelector.nodePools` | Node Pool names |
+| `node-selector.jellycloud.io/node-pool-ids` | `nodeSelector.nodePoolIDs` | Node Pool IDs |
+| `node-selector.jellycloud.io/nodes` | `nodeSelector.nodes` | Node names |
+| `node-selector.jellycloud.io/ignored-labels` | `nodeSelector.ignoredLabels` | Label keys or patterns |
+
+For example, to target two providers and a region for every workload in a namespace:
+
+```bash
+kubectl annotate namespace team-a node-selector.jellycloud.io/providers="GCP,Azure"
+kubectl annotate namespace team-a node-selector.jellycloud.io/regions=us-east1
+```
+
+### Other annotations
 
 | Annotation | Set on | Description |
 |---|---|---|
-| `schedule.jellycloud.io/allow-gpu-nodes` | Workload or pod | Equivalent to `scheduling.allowGPUNodes`. |
 | `network.jellycloud.io/private-host-detection` | Workload or pod | Equivalent to `network.privateHostDetection`. |
 | `network.jellycloud.io/custom-private-hosts` | Workload or pod | Equivalent to `network.customPrivateHosts`. Separate hosts with commas or spaces. |
+| `environment.jellycloud.io/field-sources` | Workload or pod | Equivalent to `environment.fieldSources`, as a JSON object (e.g. `{"status.hostIP": "remote"}`). |
+| `environment.jellycloud.io/additional-envs` | Workload or pod | Equivalent to `environment.additionalEnvs`, as a JSON array of environment variables. |
+| `azure.credentials.jellycloud.io/client-id` | Namespace or pod template | Azure managed identity client ID. See [AKS](/configuration/cluster-setup#aks-azure-kubernetes-service). |
 | `volume.jellycloud.io/passthrough` | Pod template | Maps volume names to physical host paths on self-hosted nodes. See [PVC Passthrough](/configuration/volumes#pvc-passthrough-self-hosted-nodes). |
-| `volume.jellycloud.io/existing` | `PersistentVolumeClaim` | Binds a static PVC to an existing cloud volume or shared file system. See [Running static PVCs on JellyCloud](/configuration/volumes#running-static-pvcs-on-jellycloud). |
+| `volume.jellycloud.io/existing` | `PersistentVolumeClaim` | Binds a static PVC to a Nebius shared file system configured for your Nebius provider. See [Running static PVCs on JellyCloud](/configuration/volumes#running-static-pvcs-on-jellycloud). |
 
 ### Storage labels
 

@@ -59,19 +59,14 @@ Node Pools let JellyCloud automatically provision and scale compute on your beha
 
 To create a Node Pool:
 
-1. Click **Add** in the top-right corner and select **Add NodePool**.
-2. Give it a name (e.g. `h100-eu-sovereign`). The name must be unique across your node pools.
-3. Select the cloud provider you want to provision into. If the provider is not yet connected, you will be prompted to provide connection details at this step. See the [Cloud Providers](/cloud-providers) section for provider-specific instructions.
-4. Select the subscription (Azure), compartment (Oracle), or project (GCP and other providers) to provision into.
-5. Select one or more regions and zones, in priority order.
-6. Choose the workload type: **GPU** for GPU-accelerated workloads, or **General Compute** for CPU-based workloads.
-7. Select the machine configuration:
-   - **General Compute:** choose a machine family, then select the specific machine size.
-   - **GPU:** choose the GPU model, then select the instance with the number of GPU slots you need.
-8. Select the capacity type: **On-Demand**, **Spot**, or **Spot First**.
+1. Connect the cloud provider you want to provision into on the [Cloud Providers]({{CONSOLE_URL}}/cloud-providers) page, if you have not already.
+2. Click **Add** in the top-right corner and select **Add NodePool**.
+3. Give it a name (e.g. `h100-eu-sovereign`). The name must be unique across your node pools.
+4. Under **Cloud setup**, select the cloud provider. If the provider asks for one, select the subscription (Azure), compartment (Oracle), or project (GCP, Nebius, and Crusoe).
+5. Under **Resources**, select the regions to deploy in and the machine type for your workloads, either GPU or General Compute.
+6. Under **Capacity Type**, select **On-Demand**, **Spot**, or **Spot First**.
 
 For capacity types, Advanced Settings (OS image, OS disk, labels, and taints), and managing pools, see [Node Pools](/configuration/nodes-and-node-pools#node-pools).
-
 
 ## 3. Connect a Cluster
 
@@ -84,7 +79,6 @@ You can connect any number of Kubernetes clusters to JellyCloud. All of them sha
 :::
 
 1. In the Console, click **Add** in the top-right corner, and select **Add Cluster**. JellyCloud will generate a Helm command with an auto-generated secret unique to your tenant.
-
 
    :::warning Keep your Helm command private
    The generated Helm command contains secrets unique to your tenant. Do not share it publicly, commit it to version control, or expose it in logs.
@@ -108,7 +102,16 @@ You can connect any number of Kubernetes clusters to JellyCloud. All of them sha
 
    You'll see virtual nodes added by JellyCloud alongside your existing ones. Each node represents a group of instances sharing the same architecture. Run `kubectl describe node <node-name>` to inspect a node. Allocatable capacity reflects the actual resources of the instances you connected.
 
-4. Your cluster is now ready. Run any standard Kubernetes `Deployment` or `StatefulSet` and JellyCloud will schedule it across the nodes and cloud providers of your choice. No changes to your manifests are required.
+4. Allow JellyCloud to schedule your workloads. By default, JellyCloud does not schedule any workload until you opt in. To opt in the whole cluster:
+
+   ```bash
+   kubectl patch clusterconfig.controller.jellycloud.io cluster-config --type merge \
+     --patch '{"spec": {"scheduling": {"mode": "allowed"}}}'
+   ```
+
+   To opt in only specific namespaces or workloads, see [Workload Policies](/configuration/workload-policies).
+
+5. Your cluster is now ready. Run any standard Kubernetes `Deployment` or `StatefulSet` and JellyCloud will schedule it across the nodes and cloud providers of your choice. No changes to your manifests are required.
 
    ```bash
    kubectl apply -f my-deployment.yaml
@@ -116,11 +119,7 @@ You can connect any number of Kubernetes clusters to JellyCloud. All of them sha
 
    Don't have a deployment handy? Browse the [jelly-bites](https://github.com/jellycloud-io/jelly-bites) sample repository for ready-to-run sample applications.
 
-5. Use your existing tools to manage workloads as you normally would:
-
-   - **kubectl:** full CLI access to your cluster
-   - **Kubernetes Dashboard:** standard dashboard works without modification
-   - **JellyCloud Console:** provides additional observability for your workloads, including cross-cluster visibility, resource utilization, and instance health
+6. Use your existing tools to manage workloads as you normally would. **JellyCloud Console** is optional and provides additional observability for your workloads, including cross-cluster visibility, resource utilization, and instance health
 
 ## What's next
 
