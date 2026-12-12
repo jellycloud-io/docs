@@ -171,8 +171,8 @@ The following fields are available under `spec.scheduling`, `spec.nodeSelector`,
 | `nodeSelector.nodePoolIDs` | List of Node Pool IDs | Same as `nodePools`, but by Node Pool ID. |
 | `nodeSelector.nodes` | List of node names | Run only on these JellyCloud nodes. |
 | `nodeSelector.ignoredLabels` | List of label patterns | Labels in the pod's `nodeSelector` that JellyCloud ignores when placing it on JellyCloud nodes. See [Ignored labels](#ignored-labels). |
-| `network.privateHostDetection` | `true` (default) \| `false` | Detects private hosts referenced in the pod definition. |
-| `network.customPrivateHosts` | List of host names | Additional private hosts to add to the detected ones. |
+| `network.privateHostDetection` | `true` (default) \| `false` | Detects private hosts in the pod's environment variables, ConfigMaps, and Secrets. See [Private hosts](#private-hosts). |
+| `network.customPrivateHosts` | List of host names | Private hosts that detection cannot find, such as hosts loaded at runtime. Added to the detected ones. See [Private hosts](#private-hosts). |
 | `environment.fieldSources` | Map of downward API field path to `local` (default) \| `remote` | Where the value of a downward API field in the pod's environment comes from. See [Environment variables](#environment-variables). |
 | `environment.additionalEnvs` | List of environment variables | Variables added to every container of the pod. A variable the container already defines is not overwritten. |
 
@@ -204,6 +204,45 @@ spec:
   nodeSelector:
     ignoredLabels: [ "cloud.google.com/gke-nodepool" ]
 ```
+
+### Private hosts
+
+Workloads often connect to hosts that are reachable only from your cluster's network, such as a database behind a private endpoint or an internal API. JellyCloud nodes run outside that network, so JellyCloud routes a pod's traffic to these private hosts through your cluster. To do that, it needs to know which hosts are private.
+
+**Automatic detection.** With `network.privateHostDetection` set to `true` (the default), JellyCloud finds host names in the pod's Kubernetes configuration:
+
+- Environment variable values set in the pod spec, in every container, including init containers.
+- ConfigMaps and Secrets the pod uses, whether through `env`, `envFrom`, or mounted volumes.
+
+A host name counts as private when it resolves to a private IP address from your cluster. No configuration is needed for these hosts.
+
+**Hosts you list yourself.** Detection only sees values stored as plain text in the pod spec, ConfigMaps, and Secrets. List a private host in `network.customPrivateHosts` when the application gets it any other way, for example:
+
+- The value is encrypted in a ConfigMap or Secret, and the application decrypts it at startup.
+- The value is loaded at runtime, such as fetched from a secrets manager or pushed to the pod when it starts.
+- The host is in the container image, in the container's command or arguments, or in a file that is not a ConfigMap or Secret.
+
+To list hosts for every workload in the cluster, set them in the `ClusterConfig`:
+
+```bash
+kubectl patch clusterconfig.controller.jellycloud.io cluster-config --type merge \
+  --patch '{"spec": {"network": {"customPrivateHosts": ["db.internal.example.com"]}}}'
+```
+
+To list hosts for a namespace or specific workloads, set them in a `WorkloadConfig`:
+
+```yaml
+apiVersion: controller.jellycloud.io/v1alpha1
+kind: WorkloadConfig
+metadata:
+  name: payments-private-hosts
+  namespace: payments
+spec:
+  network:
+    customPrivateHosts: [ "vault.internal.example.com", "ledger-db.internal.example.com" ]
+```
+
+Lists from the `ClusterConfig` and from matching `WorkloadConfig` resources are combined. You can also set the `network.jellycloud.io/custom-private-hosts` [annotation](#other-annotations) on a workload. Hosts you list are used even when `privateHostDetection` is `false`.
 
 ### Environment variables
 
