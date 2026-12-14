@@ -166,6 +166,7 @@ spec:
     priority: first
     autoscaler: allowed
     volumeSharedStorage: preferred
+    allowGPUNodes: false
   nodeSelector:
     ignoredLabels:
       - node.kubernetes.io/instance-type
@@ -175,7 +176,7 @@ spec:
     privateHostDetection: true
 ```
 
-The default `nodeSelector.ignoredLabels` list lets workloads that select nodes by instance type, zone, or Karpenter labels still run on JellyCloud nodes. See [Ignored labels](/configuration/workload-policies#ignored-labels).
+With `allowGPUNodes: false`, only pods that request a GPU run on JellyCloud GPU nodes. See [GPU nodes](/configuration/workload-policies#gpu-nodes). The default `nodeSelector.ignoredLabels` list lets workloads that select nodes by instance type, zone, or Karpenter labels still run on JellyCloud nodes. See [Ignored labels](/configuration/workload-policies#ignored-labels).
 
 All fields are described in the [settings reference](/configuration/workload-policies#settings-reference).
 

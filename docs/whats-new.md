@@ -8,6 +8,30 @@ sidebar_position: 3
 
 A summary of notable JellyCloud features and improvements, newest first. Follow the links for full details.
 
+## December 10, 2026
+
+### New
+
+- **Warm nodes:** choose how many idle nodes a Node Pool keeps stopped instead of deleting them. See [Node count](/configuration/nodes-and-node-pools#node-count).
+- **Object storage volumes:** mount a bucket from S3-compatible object storage as a volume in your pods. See [Object storage buckets](/configuration/volumes#object-storage-buckets).
+- **Volumes page:** see every PVC with its requested and allocated storage, and the cloud disks linked to it. See [Volumes](/configuration/volumes).
+- **Autoscaler failure events:** a pod that cannot get a node shows a `Failed to schedule pod` event with the reason. See [When a pod can't be placed](/configuration/nodes-and-node-pools#when-a-pod-cant-be-placed).
+
+### Changed
+
+- **DaemonSets on JellyCloud nodes:** DaemonSets keep their own node affinity, and replicas on JellyCloud nodes run as placeholder pods. See [Supported workloads](/configuration/workload-policies#supported-workloads).
+- **Ignored labels in node affinity:** ignored labels also apply to a pod's required node affinity. See [Ignored labels](/configuration/workload-policies#ignored-labels).
+- **Node Pool cleanup:** disabling or deleting a Node Pool deletes its stopped nodes, disks, and IP addresses, and retires running nodes once idle. See [Manage a Node Pool](/configuration/nodes-and-node-pools#manage-a-node-pool).
+
+### Fixed
+
+- Uninstalling JellyCloud left webhook configurations behind that blocked pod creation.
+- DaemonSet pods stayed `Pending` on JellyCloud nodes with no available capacity, and blocked DaemonSet upgrades.
+- Pods that request ephemeral storage failed to schedule.
+- In-cluster Service names did not work as private hosts.
+- Pods cleaned up by JellyCloud stayed on the Console until the page was reloaded.
+- Node Pool text was hard to read in dark mode.
+
 ## November 26, 2026
 
 ### New

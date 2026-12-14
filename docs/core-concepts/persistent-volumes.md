@@ -99,8 +99,10 @@ Volumes are zonal: a volume can be attached only to a node in the same zone. Ver
 
 ## Object Storage
 
-Object storage is accessed via SDK rather than mounted as a filesystem. The AWS S3 SDK is the most common example, but the same pattern applies to other providers such as GCS or Azure Blob Storage.
+Workloads usually access object storage through an SDK. The AWS S3 SDK is the most common example, but the same pattern applies to other providers such as GCS or Azure Blob Storage.
 
 Unlike block or file volumes, object storage remains in its original location. Pods running on remote JellyCloud nodes access it directly over the network, the same way they would from any other environment. JellyCloud handles the underlying connectivity between the remote nodes and the object storage endpoint, and preserves the original identity and access management configuration. No changes are required to your application code, SDK calls, or IAM policies. The experience is seamless from the workload's perspective.
 
 This applies to private object storage as well. The storage endpoint does not need to be publicly accessible. JellyCloud routes traffic through its secure transport layer, so private buckets and endpoints work without any changes to their access or network configuration.
+
+If your workload reads a bucket as files instead of through an SDK, you can mount an S3-compatible bucket as a volume. See [Object storage buckets](/configuration/volumes#object-storage-buckets).

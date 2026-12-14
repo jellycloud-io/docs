@@ -12,6 +12,8 @@ Standard dynamic PVCs work on JellyCloud with no configuration. This page covers
 Each pod can currently use one PVC.
 :::
 
+The **Volumes** page in the Console lists every PVC in your clusters, with its status, storage class, requested storage, and the capacity Kubernetes allocated. Select a PVC to see the cloud disks JellyCloud links to it, with each disk's size, zone, and status.
+
 ## Supported volume types
 
 Pods scheduled on JellyCloud nodes can use the following volume types:
@@ -128,6 +130,52 @@ spec:
     requests:
       storage: 100Gi
 ```
+
+## Object storage buckets
+
+Pods on JellyCloud nodes can mount a bucket from S3-compatible object storage, such as Nebius Object Storage or Google Cloud Storage, as a volume. The bucket's objects appear as files under the volume's mount path, and the pod can read, write, overwrite, and delete them.
+
+1. Create a Secret with the bucket's access keys in the pod's namespace:
+
+   | Key | Required | Value |
+   |---|---|---|
+   | `accessKeyID` | Yes | Access key ID. On Google Cloud Storage, use an HMAC key. |
+   | `secretAccessKey` | Yes | Secret access key. |
+   | `bucketName` | Yes | Name of the bucket. |
+   | `endpoint` | No | The provider's S3-compatible endpoint URL. Leave it out for Amazon S3. |
+   | `region` | No | Region of the bucket. |
+   | `prefix` | No | Mount only the objects under this prefix, for example `datasets/`. |
+
+2. Create a PVC with the `volume.jellycloud.io/s3-secret-names` annotation set to the Secret's name.
+3. Use the PVC in your pod as usual.
+
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: training-data-bucket
+  namespace: ml
+stringData:
+  accessKeyID: <access-key-id>
+  secretAccessKey: <secret-access-key>
+  bucketName: training-data
+  endpoint: https://storage.googleapis.com
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: training-data
+  namespace: ml
+  annotations:
+    volume.jellycloud.io/s3-secret-names: training-data-bucket
+spec:
+  accessModes: [ "ReadWriteMany" ]
+  resources:
+    requests:
+      storage: 100Gi
+```
+
+If the Secret does not exist, or a required key is missing, JellyCloud adds a `Warning` event to the pod that names the PVC and the Secret, and does not place the pod on JellyCloud nodes. Fix the Secret, then recreate the pod.
 
 ## PVC Passthrough (self-hosted nodes)
 
