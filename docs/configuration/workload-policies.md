@@ -21,7 +21,27 @@ The same settings can also be set as annotations on a namespace or directly on a
 
 ## Supported workloads
 
-JellyCloud schedules pods created by `Deployment`, `StatefulSet`, `DaemonSet`, `ReplicaSet`, `Job`, and `CronJob` resources, as well as standalone pods. Any DaemonSet, such as a monitoring or logging agent, runs one pod on each JellyCloud node when its mode is `allowed`, for example through a `WorkloadConfig` that targets it, and appears on the Console's **Controllers** page. A DaemonSet whose mode is `forbidden` stays on your regular nodes.
+JellyCloud schedules pods created by `Deployment`, `StatefulSet`, `DaemonSet`, `ReplicaSet`, `Job`, and `CronJob` resources, as well as standalone pods. Any DaemonSet, such as a monitoring or logging agent, runs one pod on each JellyCloud node when its mode is `allowed`, for example through a `WorkloadConfig` that targets it, and appears on the Console's **Controllers** page.
+
+Other DaemonSets keep their own node affinity, the same as on any other node. If that affinity allows JellyCloud nodes, Kubernetes places a replica on each JellyCloud node too. That replica is a placeholder pod: it shows as `Running` but does not run anything, so the DaemonSet still reports all its replicas as ready. To keep a DaemonSet's replicas off JellyCloud nodes, add a required node affinity rule that excludes them by the `type=virtual-kubelet` or `node.jellycloud.io/managed=true` label:
+
+```yaml
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: log-agent
+spec:
+  template:
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: node.jellycloud.io/managed
+                    operator: NotIn
+                    values: [ "true" ]
+```
 
 :::note
 A pod that sets `spec.nodeName` to a JellyCloud node is rejected, because setting `nodeName` bypasses the Kubernetes scheduler. To pin a workload to specific nodes, use `nodeSelector.nodes` in a `WorkloadConfig` instead.
@@ -164,13 +184,13 @@ The following fields are available under `spec.scheduling`, `spec.nodeSelector`,
 | `scheduling.priority` | `first` (default) \| `last` | Applies when `mode` is `allowed`. **`first`:** JellyCloud nodes are preferred. **`last`:** JellyCloud nodes are used only if no regular node can take the pod. |
 | `scheduling.autoscaler` | `allowed` (default) \| `undesirable` \| `forbidden` | **`allowed`:** pods may run on nodes the Autoscaler provisions. **`undesirable`:** autoscaled nodes are used only if no existing node is available. **`forbidden`:** pods never trigger or use autoscaled nodes. |
 | `scheduling.volumeSharedStorage` | `preferred` (default) \| `required` | Placement of pods that share a PVC. See [Shared PVC across pods and replicas](/configuration/volumes#shared-pvc-across-pods-and-replicas). |
-| `scheduling.allowGPUNodes` | `true` \| `false` (default) | Allows pods that do not request GPUs to run on GPU nodes. |
+| `scheduling.allowGPUNodes` | `true` \| `false` (default) | Allows pods that do not request a GPU to run on JellyCloud GPU nodes. See [GPU nodes](#gpu-nodes). |
 | `nodeSelector.providers` | List of provider names | Run only on JellyCloud nodes from these cloud providers. |
 | `nodeSelector.regions` | List of region names | Run only on JellyCloud nodes in these regions. |
 | `nodeSelector.nodePools` | List of Node Pool names | Run only on JellyCloud nodes from these Node Pools. |
 | `nodeSelector.nodePoolIDs` | List of Node Pool IDs | Same as `nodePools`, but by Node Pool ID. |
 | `nodeSelector.nodes` | List of node names | Run only on these JellyCloud nodes. |
-| `nodeSelector.ignoredLabels` | List of label patterns | Labels in the pod's `nodeSelector` that JellyCloud ignores when placing it on JellyCloud nodes. See [Ignored labels](#ignored-labels). |
+| `nodeSelector.ignoredLabels` | List of label patterns | Labels in the pod's `nodeSelector` and required node affinity that JellyCloud ignores when placing it on JellyCloud nodes. See [Ignored labels](#ignored-labels). |
 | `network.privateHostDetection` | `true` (default) \| `false` | Detects private hosts in the pod's environment variables, ConfigMaps, and Secrets. See [Private hosts](#private-hosts). |
 | `network.customPrivateHosts` | List of host names | Private hosts that detection cannot find, such as hosts loaded at runtime. Added to the detected ones. See [Private hosts](#private-hosts). |
 | `environment.fieldSources` | Map of downward API field path to `local` (default) \| `remote` | Where the value of a downward API field in the pod's environment comes from. See [Environment variables](#environment-variables). |
@@ -180,9 +200,28 @@ The following fields are available under `spec.scheduling`, `spec.nodeSelector`,
 The `nodeSelector` fields accept several values, both in a `ClusterConfig` or `WorkloadConfig` and in the equivalent [annotations](#annotations). Each value must be a valid Kubernetes label value: up to 63 letters, digits, `-`, `_`, or `.`, starting and ending with a letter or digit. A `WorkloadConfig` with an invalid value is rejected. `ignoredLabels` values are patterns instead, described below.
 :::
 
+### GPU nodes
+
+JellyCloud GPU nodes are reserved for pods that request a GPU (`nvidia.com/gpu`) in any container. Other pods are not placed on them, so they do not take capacity that GPU workloads need.
+
+Set `scheduling.allowGPUNodes` to `true` to let pods that request no GPU run on GPU nodes too, for example a data preparation step that should run alongside your GPU jobs. Set it in the `ClusterConfig` for every workload, or in a `WorkloadConfig` for a namespace or specific workloads:
+
+```yaml
+apiVersion: controller.jellycloud.io/v1alpha1
+kind: WorkloadConfig
+metadata:
+  name: preprocessing-on-gpu-nodes
+  namespace: ml
+spec:
+  scheduling:
+    allowGPUNodes: true
+```
+
+You can also set the `scheduling.jellycloud.io/allow-gpu-nodes` [annotation](#scheduling-annotations) on a workload. DaemonSets that run on JellyCloud nodes are always allowed on GPU nodes.
+
 ### Ignored labels
 
-Workloads often select nodes by labels that JellyCloud nodes do not have, such as an instance type, a zone, or a Karpenter label. `nodeSelector.ignoredLabels` lists the label keys JellyCloud ignores in a pod's `nodeSelector` when it places the pod on JellyCloud nodes, so the pod can still run there.
+Workloads often select nodes by labels that JellyCloud nodes do not have, such as an instance type, a zone, or a Karpenter label. `nodeSelector.ignoredLabels` lists the label keys JellyCloud ignores in a pod's `nodeSelector` and in the `matchExpressions` of its required node affinity when it places the pod on JellyCloud nodes, so the pod can still run there.
 
 Each value is a label key or a pattern, where `*` matches any characters except `/`. For example, `node.kubernetes.io/instance-type` matches one label, and `karpenter.sh/**` matches every label with the `karpenter.sh/` prefix. Invalid patterns are skipped.
 
@@ -214,7 +253,7 @@ Workloads often connect to hosts that are reachable only from your cluster's net
 - Environment variable values set in the pod spec, in every container, including init containers.
 - ConfigMaps and Secrets the pod uses, whether through `env`, `envFrom`, or mounted volumes.
 
-A host name counts as private when it resolves to a private IP address from your cluster. No configuration is needed for these hosts.
+A host name counts as private when it resolves to a private IP address from your cluster. This includes in-cluster Service names, such as `my-service.my-namespace.svc.cluster.local`. No configuration is needed for these hosts.
 
 **Hosts you list yourself.** Detection only sees values stored as plain text in the pod spec, ConfigMaps, and Secrets. List a private host in `network.customPrivateHosts` when the application gets it any other way, for example:
 

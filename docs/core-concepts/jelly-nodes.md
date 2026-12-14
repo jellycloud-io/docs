@@ -36,6 +36,8 @@ This aggregation model gives you significant flexibility when working with remot
 
 Each Jelly Virtual Node is labeled with the architecture and instance type it represents. You can use these standard labels alongside JellyCloud's proprietary `jellycloud.io` labels to write simple and flexible node selector rules that target exactly the cloud, location or even an instance your workload needs. See the [Workload Policies](/configuration/workload-policies) page for the full list of available labels and examples.
 
+When JellyCloud places a pod or scales a Node Pool for it, it matches the pod's `nodeSelector` and required node affinity against each pool's [custom labels](/configuration/nodes-and-node-pools#advanced-settings), and the pod's tolerations against the pool's taints. Node affinity rules can use any operator, such as `In`, `NotIn`, or `Exists`. Labels listed in [ignored labels](/configuration/workload-policies#ignored-labels) are skipped.
+
 Labels defined on a `Deployment` are also propagated to the pods JellyCloud runs on remote nodes, so the pods carry the same labels you see in the cluster.
 
 ## Viewing remote nodes
