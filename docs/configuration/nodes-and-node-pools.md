@@ -74,11 +74,18 @@ Node Pools can use ARM (`arm64`) machine types where the provider offers them. J
 ### Location
 
 - **Subscription, compartment, or project:** on Azure, Oracle, GCP, Nebius, and Crusoe, each Node Pool provisions into one subscription (Azure), compartment (Oracle), or project (GCP, Nebius, and Crusoe). AWS, DigitalOcean, Hetzner, and Civo do not use this setting. Pick an existing entry or add a new one inline by entering its name and ID (for example, **Project name** and **Project ID**). Entries are managed in the provider's settings, and an entry cannot be deleted while a Node Pool uses it.
-- **Regions and zones:** in the **Resources** section, select one or more regions and zones. The **Regions Delivery Order** panel sets their priority: JellyCloud provisions new instances in the first region and moves to the next only when the previous one cannot fulfill the request.
+- **Regions and zones:** in the **Resources** section, select one or more regions and zones. Filter the list by continent, or choose **All** to see every region. The **Regions Delivery Order** panel sets their priority: JellyCloud provisions new instances in the first region and moves to the next only when the previous one cannot fulfill the request.
+
+### Node count
+
+Set the pool's node count in the **Resources** section, below the machine configuration.
+
+- **Min and Max:** the smallest number of running nodes the pool keeps, and the largest number of nodes it can have. Min defaults to 0.
+- **Warm nodes:** the number of idle nodes the pool keeps stopped instead of deleting them, so they can start again quickly when demand returns. It defaults to 1 and can be 0. Min plus Warm nodes cannot be more than Max. The count applies to the whole pool, across all its regions. See [Scale-down behavior](#scale-down-behavior).
 
 ### Capacity type
 
-**Spot** and **Spot First** are available on providers that offer Spot instances, including Oracle.
+**Spot** and **Spot First** are available on providers that offer Spot instances, including Oracle. **On-Demand** is selected by default.
 
 - **On-Demand:** stable, always-available capacity. Instances are not reclaimed by the provider.
 - **Spot:** significantly lower cost, with the trade-off that instances can be reclaimed by the cloud provider. JellyCloud handles revocation automatically: when a spot instance is about to be terminated, JellyCloud drains the node and reschedules affected pods before the instance is lost.
@@ -97,7 +104,12 @@ Label and taint keys and values follow the standard Kubernetes format.
 
 ### Manage a Node Pool
 
-After creation, you can enable, disable, rename, or delete a Node Pool from its card menu in the Console. Disabling a Node Pool stops autoscaling for that pool. Existing nodes continue running, but no new nodes are provisioned until the pool is re-enabled.
+After creation, you can enable, disable, rename, or delete a Node Pool from its card menu in the Console. Disabling or deleting a Node Pool stops autoscaling for that pool and cleans up its nodes:
+
+- **Stopped nodes** are deleted, together with their disks and IP addresses.
+- **Running nodes** are cordoned: they keep running their current workloads but accept no new ones. Once a node is idle, it is deleted.
+
+A disabled pool provisions no new nodes until it is re-enabled.
 
 Changing a Node Pool's machine type, boot disk, OS image, or capacity type affects the pool's existing nodes, because they no longer match the pool's configuration. Removing a region or zone from the pool affects the existing nodes there in the same way:
 
@@ -110,10 +122,33 @@ New nodes are provisioned with the updated settings. A project, subscription, or
 
 The Autoscaler removes nodes that are no longer needed. General Compute nodes are consolidated when their CPU and memory utilization drops below 30%. GPU nodes are removed once they have no running workloads. A node that runs only DaemonSet pods, such as monitoring or logging agents, counts as having no workloads.
 
-Idle nodes are usually stopped rather than deleted, so they can start again quickly when demand returns. A node is deleted instead when:
+Idle nodes are stopped rather than deleted, up to the pool's [Warm nodes](#node-count) count, so they can start again quickly when demand returns. A node is deleted instead when:
 
 - It never reached the `Ready` state.
-- The pool's stopped and running nodes together have reached its maximum node count.
+- The pool already has its number of warm nodes stopped.
 - It is an Oracle Spot instance. Oracle does not support stopping Spot instances.
 - It fails to start again, or does not reach the `Ready` state after starting.
 
+### When a pod can't be placed
+
+If the Autoscaler cannot provide a node for a pod, the pod gets an event that starts with `Failed to schedule pod` and explains why. View it with `kubectl describe pod <pod-name>`. The event covers three cases:
+
+- **No Node Pool can take the pod:** the event lists the pools and the reason each one does not match, such as a missing GPU, a `nodeSelector` or node affinity rule that does not match, an untolerated taint, or insufficient CPU, memory, disk, or GPU.
+
+  ```
+  Failed to schedule pod, no eligible nodepool (0/3): incompatible with nodepool "gcp-compute": GPU-only, pod requests no GPU; incompatible with nodepool "nebius": node affinity not matched (team)
+  ```
+
+- **No VM could be launched:** the pool could not create a VM in any of its zones. The event shows the provider, the machine type, and the error, such as a quota limit or invalid credentials.
+
+  ```
+  Failed to schedule pod, could not launch a VM in any zone: nodepool "gcp-gpu-h100" (GCP, a3-highgpu-8g): QUOTA_EXCEEDED
+  ```
+
+- **The VM did not become ready:** a VM was created, but its agent did not connect or report ready in time.
+
+  ```
+  Failed to schedule pod, VM in nodepool "gpu-a" (GCP, a3-highgpu-8g) did not become ready: its agent did not connect within 10 min
+  ```
+
+When no Node Pool is enabled, the event reads `Failed to schedule pod, no enabled nodepool`.
